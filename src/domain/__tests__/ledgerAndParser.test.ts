@@ -1,0 +1,207 @@
+import {
+  BACKUP_SCHEMA_VERSION,
+  PaisioBackupPayload,
+  decryptBackup,
+  encryptBackup,
+  exportTransactionsToCsv,
+  parseCsvImport,
+  parseSharedAlertToProposal,
+} from '../backup';
+import { checkForDuplicate, computeDedupeFingerprint } from '../dedupe';
+import { computeCashFlow } from '../insights';
+import { DEFAULT_CATEGORIES, createSyncMetadata } from '../ledger';
+import { parseQuickAdd } from '../quickAddParser';
+import { Transaction } from '../types';
+
+describe('Ledger accounting, quick-add parser, dedupe & backup', () => {
+  test('EMI principal and settlements are excluded from spending', () => {
+    const txs: Transaction[] = [
+      {
+        ...createSyncMetadata('tx'),
+        type: 'income',
+        amountMinor: 5000000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-01',
+        tags: [],
+        paymentRail: 'neft_imps',
+        source: 'manual',
+      },
+      {
+        ...createSyncMetadata('tx'),
+        type: 'expense',
+        amountMinor: 200000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-02',
+        tags: [],
+        paymentRail: 'upi',
+        source: 'manual',
+      },
+      {
+        ...createSyncMetadata('tx'),
+        type: 'emi_principal',
+        amountMinor: 1000000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-03',
+        tags: [],
+        paymentRail: 'netbanking',
+        source: 'loan_schedule',
+      },
+      {
+        ...createSyncMetadata('tx'),
+        type: 'settlement',
+        amountMinor: 50000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-04',
+        tags: [],
+        paymentRail: 'upi',
+        source: 'manual',
+      },
+      {
+        ...createSyncMetadata('tx'),
+        type: 'refund',
+        amountMinor: 50000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-05',
+        tags: [],
+        paymentRail: 'upi',
+        source: 'manual',
+      },
+    ];
+
+    const cf = computeCashFlow(txs, '2026-12-01', '2026-12-31');
+    expect(cf.incomeMinor).toBe(5000000);
+    expect(cf.spendingMinor).toBe(150000); // 2000 - 500 refund; principal & settlement excluded
+    expect(cf.excludedPrincipalMinor).toBe(1000000);
+    expect(cf.excludedSettlementsMinor).toBe(50000);
+  });
+
+  test('quick-add parses natural language sentences accurately', () => {
+    const q1 = parseQuickAdd('chai 25 cash');
+    expect(q1.amountMinor).toBe(2500);
+    expect(q1.paymentRail).toBe('cash');
+    expect(q1.categoryId).toBe('cat_food');
+
+    const q2 = parseQuickAdd('uber 340 upi #travel');
+    expect(q2.amountMinor).toBe(34000);
+    expect(q2.paymentRail).toBe('upi');
+    expect(q2.categoryId).toBe('cat_transport');
+    expect(q2.tags).toEqual(['travel']);
+
+    const q3 = parseQuickAdd('dinner 1200 split with Rahul Priya');
+    expect(q3.amountMinor).toBe(120000);
+    expect(q3.splitWith).toEqual(['Rahul', 'Priya']);
+
+    const q4 = parseQuickAdd('salary 85000 hdfc');
+    expect(q4.type).toBe('income');
+    expect(q4.amountMinor).toBe(8500000);
+
+    const q5 = parseQuickAdd('flight 4500 2026-12-25');
+    expect(q5.amountMinor).toBe(450000);
+    expect(q5.dateISO).toBe('2026-12-25');
+
+    const q6 = parseQuickAdd('chai 25 yesterday');
+    expect(q6.dateISO < new Date().toISOString().slice(0, 10)).toBe(true);
+  });
+
+  test('dedupe detects exact duplicates using backed-up secret', () => {
+    const secret = 'test-secret-123';
+    const fp = computeDedupeFingerprint(secret, {
+      amountMinor: 45000,
+      dateISO: new Date().toISOString().slice(0, 10),
+      type: 'expense',
+      rail: 'upi',
+      merchant: 'Swiggy',
+    });
+
+    const existing: Transaction[] = [
+      {
+        ...createSyncMetadata('tx'),
+        type: 'expense',
+        amountMinor: 45000,
+        currency: 'INR',
+        accountId: 'acc1',
+        merchant: 'Swiggy',
+        dateISO: new Date().toISOString().slice(0, 10),
+        tags: [],
+        paymentRail: 'upi',
+        source: 'manual',
+        dedupeFingerprint: fp,
+      },
+    ];
+
+    const prop = parseSharedAlertToProposal(
+      'INR 450.00 debited to Swiggy via UPI',
+      secret,
+      existing,
+      'acc1'
+    );
+    expect(prop).not.toBeNull();
+    expect(prop?.duplicateStatus).toBe('exact_duplicate');
+
+    const uniqueCheck = checkForDuplicate(
+      {
+        fingerprint: 'different',
+        amountMinor: 99900,
+        dateISO: '2026-12-07',
+        type: 'expense',
+      },
+      existing
+    );
+    expect(uniqueCheck.status).toBe('unique');
+  });
+
+  test('encrypted backup and CSV export/import roundtrip without data loss', () => {
+    const tx: Transaction = {
+      ...createSyncMetadata('tx'),
+      type: 'expense',
+      amountMinor: 25000,
+      currency: 'INR',
+      accountId: 'acc_hdfc',
+      categoryId: 'cat_food',
+      merchant: 'Cafe',
+      note: 'Coffee',
+      tags: ['work', 'coffee'],
+      dateISO: '2026-12-07',
+      paymentRail: 'upi',
+      source: 'manual',
+    };
+
+    const payload: PaisioBackupPayload = {
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      app: 'paisio',
+      exportedAt: '2026-12-07T00:00:00Z',
+      dedupeSecret: 'sec_abc',
+      includeAttachments: true,
+      data: {
+        accounts: [],
+        categories: DEFAULT_CATEGORIES,
+        transactions: [tx],
+        groups: [],
+        groupExpenses: [],
+        groupSettlements: [],
+        loans: [],
+        loanInstallments: [],
+        budgets: [],
+        recurringItems: [],
+      },
+    };
+
+    const encrypted = encryptBackup(payload, 'mySecretPass');
+    expect(() => decryptBackup(encrypted, 'wrongPass')).toThrow();
+    const decrypted = decryptBackup(encrypted, 'mySecretPass');
+    expect(decrypted.dedupeSecret).toBe('sec_abc');
+    expect(decrypted.data.transactions[0].amountMinor).toBe(25000);
+
+    const csv = exportTransactionsToCsv([tx]);
+    const preview = parseCsvImport(csv, 'acc_hdfc');
+    expect(preview.validTransactions).toHaveLength(1);
+    expect(preview.validTransactions[0].merchant).toBe('Cafe');
+    expect(preview.validTransactions[0].tags).toEqual(['work', 'coffee']);
+  });
+});
+

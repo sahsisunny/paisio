@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="860" viewBox="0 0 420 860">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="860" rx="44" fill="url(#bgGrad)"/>
+  <circle cx="360" cy="110" r="110" fill="#14B8A6" opacity="0.14"/>
+  <circle cx="60" cy="700" r="120" fill="#3B82F6" opacity="0.12"/>
+
+  <!-- Status Bar & Header -->
+  <text x="34" y="38" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="14" font-weight="700">20:42</text>
+  <rect x="160" y="20" width="100" height="24" rx="12" fill="#000000"/>
+  <text x="24" y="80" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="800">Paisio</text>
+
+  <!-- Net Worth Card -->
+  <rect x="20" y="100" width="380" height="156" rx="22" fill="url(#heroGrad)"/>
+  <text x="40" y="130" fill="#CCFBF1" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Net Worth</text>
+  <text x="346" y="130" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Hide</text>
+  <text x="40" y="172" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="32" font-weight="800">₹1,84,500</text>
+  <text x="40" y="206" fill="#99F6E4" font-family="system-ui, sans-serif" font-size="11">Liquid</text>
+  <text x="40" y="224" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="13" font-weight="700">₹1,51,300</text>
+  <text x="135" y="206" fill="#99F6E4" font-family="system-ui, sans-serif" font-size="11">Lent</text>
+  <text x="135" y="224" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="13" font-weight="700">₹10,000</text>
+  <text x="225" y="206" fill="#99F6E4" font-family="system-ui, sans-serif" font-size="11">Loans Owed</text>
+  <text x="225" y="224" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="13" font-weight="700">₹5,00,000</text>
+  <text x="325" y="206" fill="#99F6E4" font-family="system-ui, sans-serif" font-size="11">Cards</text>
+  <text x="325" y="224" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="13" font-weight="700">₹12,450</text>
+
+  <!-- Quick Add Bar -->
+  <rect x="20" y="272" width="380" height="54" rx="16" fill="#1E293B" stroke="#334155"/>
+  <text x="40" y="304" fill="#14B8A6" font-family="system-ui, sans-serif" font-size="15" font-weight="700">⚡</text>
+  <text x="64" y="304" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">chai 25 cash or uber 340 upi #work</text>
+
+  <!-- Due Soon -->
+  <text x="20" y="356" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Due Soon</text>
+  <rect x="20" y="370" width="380" height="64" rx="16" fill="#111827" stroke="#1F2937"/>
+  <text x="36" y="397" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Car Loan — HDFC (#1)</text>
+  <text x="36" y="416" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Due 2027-01-05 · ₹15,946</text>
+  <rect x="304" y="384" width="80" height="32" rx="10" fill="#14B8A6"/>
+  <text x="315" y="405" fill="#042F2E" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Mark Paid</text>
+
+  <!-- Recent Activity -->
+  <text x="20" y="466" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Recent Activity</text>
+
+  <rect x="20" y="480" width="380" height="66" rx="14" fill="#111827" stroke="#1F2937"/>
+  <rect x="34" y="492" width="42" height="42" rx="12" fill="#1E293B"/>
+  <text x="90" y="509" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="600">TechCorp India</text>
+  <text x="90" y="528" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">2026-12-07 · HDFC Bank · NEFT</text>
+  <text x="384" y="514" text-anchor="end" fill="#34D399" font-family="system-ui, sans-serif" font-size="15" font-weight="700">+₹95,000</text>
+
+  <rect x="20" y="556" width="380" height="66" rx="14" fill="#111827" stroke="#1F2937"/>
+  <rect x="34" y="568" width="42" height="42" rx="12" fill="#1E293B"/>
+  <text x="90" y="585" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Blinkit</text>
+  <text x="90" y="604" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">2026-12-07 · HDFC Bank · UPI</text>
+  <text x="384" y="590" text-anchor="end" fill="#FB7185" font-family="system-ui, sans-serif" font-size="15" font-weight="700">₹1,850</text>
+
+  <rect x="20" y="632" width="380" height="66" rx="14" fill="#111827" stroke="#1F2937"/>
+  <rect x="34" y="644" width="42" height="42" rx="12" fill="#1E293B"/>
+  <text x="90" y="661" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Uber</text>
+  <text x="90" y="680" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">2026-12-07 · UPI Lite · UPI</text>
+  <text x="384" y="666" text-anchor="end" fill="#FB7185" font-family="system-ui, sans-serif" font-size="15" font-weight="700">₹340</text>
+
+  <!-- Floating Glass Tab Bar -->
+  <rect x="20" y="772" width="380" height="62" rx="28" fill="#1E293B" fill-opacity="0.88" stroke="#475569"/>
+  <text x="58" y="810" text-anchor="middle" fill="#14B8A6" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Home</text>
+  <text x="134" y="810" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Ledger</text>
+  <text x="210" y="810" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Groups</text>
+  <text x="286" y="810" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Loans</text>
+  <text x="362" y="810" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Insights</text>
+</svg>
