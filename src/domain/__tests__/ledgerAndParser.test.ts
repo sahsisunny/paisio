@@ -8,7 +8,7 @@ import {
   parseSharedAlertToProposal,
 } from '../backup';
 import { checkForDuplicate, computeDedupeFingerprint } from '../dedupe';
-import { computeCashFlow } from '../insights';
+import { computeCashFlow, computeTrendBuckets, getPeriodDateRange } from '../insights';
 import { DEFAULT_CATEGORIES, createSyncMetadata } from '../ledger';
 import { parseQuickAdd } from '../quickAddParser';
 import { Transaction } from '../types';
@@ -202,6 +202,45 @@ describe('Ledger accounting, quick-add parser, dedupe & backup', () => {
     expect(preview.validTransactions).toHaveLength(1);
     expect(preview.validTransactions[0].merchant).toBe('Cafe');
     expect(preview.validTransactions[0].tags).toEqual(['work', 'coffee']);
+  });
+
+  test('computes daily, weekly, and monthly trend buckets accurately', () => {
+    const txs: Transaction[] = [
+      {
+        ...createSyncMetadata('tx'),
+        type: 'expense',
+        amountMinor: 50000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-07',
+        tags: [],
+        paymentRail: 'upi',
+        source: 'manual',
+      },
+      {
+        ...createSyncMetadata('tx'),
+        type: 'income',
+        amountMinor: 200000,
+        currency: 'INR',
+        accountId: 'acc1',
+        dateISO: '2026-12-07',
+        tags: [],
+        paymentRail: 'neft_imps',
+        source: 'manual',
+      },
+    ];
+    const daily = computeTrendBuckets(txs, 'daily', '2026-12-07');
+    expect(daily).toHaveLength(7);
+    expect(daily[daily.length - 1].spendingMinor).toBe(50000);
+    expect(daily[daily.length - 1].incomeMinor).toBe(200000);
+
+    const monthly = computeTrendBuckets(txs, 'monthly', '2026-12-07');
+    expect(monthly).toHaveLength(6);
+    expect(monthly[monthly.length - 1].label).toBe('Dec');
+
+    const range = getPeriodDateRange('yearly', '2026-12-07');
+    expect(range.startISO).toBe('2026-01-01');
+    expect(range.endISO).toBe('2026-12-31');
   });
 });
 

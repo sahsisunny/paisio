@@ -22,10 +22,52 @@ const CATEGORY_ICONS: Record<string, IoniconName> = {
   cat_other: 'pricetag',
 };
 
-export function getCategoryIcon(categoryId?: string): IoniconName {
+export function getCategoryIcon(categoryId?: string, customIconName?: string): IoniconName {
+  if (customIconName && customIconName in Ionicons.glyphMap) {
+    return customIconName as IoniconName;
+  }
   if (!categoryId) return 'pricetag';
   return CATEGORY_ICONS[categoryId] ?? 'pricetag';
 }
+
+export const CUSTOM_CATEGORY_ICONS: IoniconName[] = [
+  'pricetag',
+  'restaurant',
+  'cafe',
+  'fast-food',
+  'pizza',
+  'beer',
+  'cart',
+  'bag-handle',
+  'shirt',
+  'car',
+  'bicycle',
+  'bus',
+  'train',
+  'airplane',
+  'home',
+  'bed',
+  'flash',
+  'water',
+  'wifi',
+  'phone-portrait',
+  'laptop',
+  'tv',
+  'game-controller',
+  'musical-notes',
+  'film',
+  'book',
+  'school',
+  'briefcase',
+  'medkit',
+  'fitness',
+  'heart',
+  'paw',
+  'gift',
+  'sparkles',
+  'wallet',
+  'trending-up',
+];
 
 const ACCOUNT_ICONS: Record<AccountType, IoniconName> = {
   bank: 'business',

@@ -81,6 +81,7 @@ export interface Category {
   name: string;
   nameHi: string;
   emoji: string;
+  iconName?: string;
   color: string;
   kind: 'expense' | 'income' | 'both';
   isSystem: boolean;

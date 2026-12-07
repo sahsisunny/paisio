@@ -279,3 +279,119 @@ export function advanceRecurrenceDate(dateISO: string, frequency: RecurrenceFreq
   return d.toISOString().slice(0, 10);
 }
 
+export type AnalyticsPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all';
+
+export interface TrendBucket {
+  key: string;
+  label: string;
+  incomeMinor: number;
+  spendingMinor: number;
+}
+
+export function getPeriodDateRange(
+  period: AnalyticsPeriod,
+  referenceDateISO = new Date().toISOString().slice(0, 10)
+): { startISO: string; endISO: string } {
+  const ref = new Date(referenceDateISO);
+  const endISO = referenceDateISO;
+
+  if (period === 'daily') {
+    const start = new Date(ref);
+    start.setUTCDate(start.getUTCDate() - 13);
+    return { startISO: start.toISOString().slice(0, 10), endISO };
+  }
+  if (period === 'weekly') {
+    const start = new Date(ref);
+    start.setUTCDate(start.getUTCDate() - 55); // ~8 weeks
+    return { startISO: start.toISOString().slice(0, 10), endISO };
+  }
+  if (period === 'monthly') {
+    const start = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() + 1, 0));
+    return {
+      startISO: start.toISOString().slice(0, 10),
+      endISO: end.toISOString().slice(0, 10),
+    };
+  }
+  if (period === 'yearly') {
+    const start = new Date(Date.UTC(ref.getUTCFullYear(), 0, 1));
+    const end = new Date(Date.UTC(ref.getUTCFullYear(), 11, 31));
+    return {
+      startISO: start.toISOString().slice(0, 10),
+      endISO: end.toISOString().slice(0, 10),
+    };
+  }
+  return { startISO: '1970-01-01', endISO: '2999-12-31' };
+}
+
+/**
+ * Groups transactions into time-series trend buckets for Daily, Weekly, Monthly, Yearly, or All-time charts.
+ * Respects PRD accounting rules (excludes EMI principal, settlements, transfers).
+ */
+export function computeTrendBuckets(
+  transactions: Transaction[],
+  period: AnalyticsPeriod,
+  referenceDateISO = new Date().toISOString().slice(0, 10)
+): TrendBucket[] {
+  const ref = new Date(referenceDateISO);
+  const buckets: TrendBucket[] = [];
+
+  if (period === 'daily') {
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(ref);
+      d.setUTCDate(d.getUTCDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      buckets.push({
+        key: iso,
+        label: iso.slice(8, 10) + '/' + iso.slice(5, 7),
+        incomeMinor: 0,
+        spendingMinor: 0,
+      });
+    }
+    const map = new Map(buckets.map((b) => [b.key, b]));
+    for (const tx of transactions) {
+      if (tx.isDeleted) continue;
+      const b = map.get(tx.dateISO.slice(0, 10));
+      if (!b) continue;
+      if (tx.type === 'income') b.incomeMinor += tx.amountMinor;
+      else b.spendingMinor += getSpendingImpactMinor(tx);
+    }
+    return buckets.map((b) => ({ ...b, spendingMinor: Math.max(0, b.spendingMinor) }));
+  }
+
+  if (period === 'weekly') {
+    for (let w = 5; w >= 0; w--) {
+      const end = new Date(ref);
+      end.setUTCDate(end.getUTCDate() - w * 7);
+      const start = new Date(end);
+      start.setUTCDate(start.getUTCDate() - 6);
+      const sIso = start.toISOString().slice(0, 10);
+      const eIso = end.toISOString().slice(0, 10);
+      const cf = computeCashFlow(transactions, sIso, eIso);
+      buckets.push({
+        key: sIso,
+        label: `${sIso.slice(8, 10)}/${sIso.slice(5, 7)}`,
+        incomeMinor: cf.incomeMinor,
+        spendingMinor: cf.spendingMinor,
+      });
+    }
+    return buckets;
+  }
+
+  // Monthly (last 6 months), Yearly (last 6 months or 12 months), All (by month)
+  const monthCount = period === 'yearly' ? 12 : 6;
+  const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  for (let m = monthCount - 1; m >= 0; m--) {
+    const d = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() - m, 1));
+    const ym = d.toISOString().slice(0, 7);
+    const cf = computeCashFlow(transactions, `${ym}-01`, `${ym}-31`);
+    buckets.push({
+      key: ym,
+      label: SHORT_MONTHS[d.getUTCMonth()],
+      incomeMinor: cf.incomeMinor,
+      spendingMinor: cf.spendingMinor,
+    });
+  }
+  return buckets;
+}
+

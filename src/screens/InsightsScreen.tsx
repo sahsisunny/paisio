@@ -1,13 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocumentSafe } from '../utils/documentPicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Sharing from 'expo-sharing';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Linking,
-  Modal,
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,8 +15,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CategoryDonutChart, IncomeExpenseBarChart } from '../components/AnalyticsCharts';
+import { BottomDrawer } from '../components/BottomDrawer';
+import { DeveloperCard } from '../components/DeveloperCard';
 import { ExplainModal } from '../components/ExplainModal';
 import { GlassSurface } from '../components/GlassSurface';
+import { LegalDocId, LegalDocModal } from '../components/LegalDocModal';
 import { AnalyticsExtras, SettingsExtras } from '../components/P1P3InsightsBlocks';
 import {
   EncryptedBackupEnvelope,
@@ -28,12 +32,21 @@ import {
   parseCsvImport,
 } from '../domain/backup';
 import {
+  AnalyticsPeriod,
   computeBudgetStatuses,
   computeCashFlow,
   computeCategoryBreakdown,
+  computeTrendBuckets,
+  getPeriodDateRange,
 } from '../domain/insights';
 import { formatMoney, parseMoneyInput } from '../domain/money';
-import { Account, AccountType, Transaction } from '../domain/types';
+import {
+  EXCHANGE_RATES_TO_INR,
+  computeFullNetWorth,
+  convertMinorCurrency,
+  generateHtmlReport,
+} from '../domain/p2Features';
+import { Account, AccountType, CurrencyCode, LoanInstallment, Transaction } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { savePin } from '../storage/secure';
 import { useAppStore } from '../store/AppContext';
@@ -49,6 +62,9 @@ export const InsightsScreen: React.FC = () => {
     transactions,
     groups,
     groupExpenses,
+    loans,
+    loanInstallments,
+    assets,
     budgets,
     addAccount,
     updateAccount,
@@ -62,15 +78,69 @@ export const InsightsScreen: React.FC = () => {
 
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+  const insets = useSafeAreaInsets();
   const [sectionTab, setSectionTab] = useState<'analytics' | 'settings'>('analytics');
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('monthly');
+  const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(null);
+  const [segmentWidth, setSegmentWidth] = useState(0);
+  const thumbAnim = useRef(new Animated.Value(0)).current;
+  const contentFade = useRef(new Animated.Value(1)).current;
+  const contentSlide = useRef(new Animated.Value(0)).current;
+
+  const switchSection = (nextTab: 'analytics' | 'settings') => {
+    if (nextTab === sectionTab) return;
+    const toIndex = nextTab === 'settings' ? 1 : 0;
+    const slideStart = nextTab === 'settings' ? 18 : -18;
+
+    setSectionTab(nextTab);
+    Animated.spring(thumbAnim, {
+      toValue: toIndex,
+      useNativeDriver: true,
+      stiffness: 260,
+      damping: 24,
+      mass: 0.9,
+    }).start();
+
+    contentFade.setValue(0.25);
+    contentSlide.setValue(slideStart);
+    Animated.parallel([
+      Animated.timing(contentFade, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.spring(contentSlide, {
+        toValue: 0,
+        useNativeDriver: true,
+        stiffness: 240,
+        damping: 24,
+      }),
+    ]).start();
+  };
+
+  useEffect(() => {
+    Animated.spring(thumbAnim, {
+      toValue: sectionTab === 'settings' ? 1 : 0,
+      useNativeDriver: true,
+      stiffness: 260,
+      damping: 24,
+    }).start();
+  }, [sectionTab, thumbAnim]);
 
   const monthPrefix = new Date().toISOString().slice(0, 7);
-  const startMonth = `${monthPrefix}-01`;
-  const endMonth = `${monthPrefix}-31`;
+  const { startISO, endISO } = useMemo(
+    () => getPeriodDateRange(analyticsPeriod),
+    [analyticsPeriod]
+  );
 
   const cashFlow = useMemo(
-    () => computeCashFlow(transactions, startMonth, endMonth),
-    [transactions, startMonth, endMonth]
+    () => computeCashFlow(transactions, startISO, endISO),
+    [transactions, startISO, endISO]
+  );
+
+  const trendBuckets = useMemo(
+    () => computeTrendBuckets(transactions, analyticsPeriod),
+    [transactions, analyticsPeriod]
   );
 
   const catBreakdown = useMemo(
@@ -80,11 +150,11 @@ export const InsightsScreen: React.FC = () => {
         categories,
         groups,
         groupExpenses,
-        startMonth,
-        endMonth,
+        startISO,
+        endISO,
         settings.groupAnalyticsMode
       ),
-    [transactions, categories, groups, groupExpenses, startMonth, endMonth, settings.groupAnalyticsMode]
+    [transactions, categories, groups, groupExpenses, startISO, endISO, settings.groupAnalyticsMode]
   );
 
   const budgetStatuses = useMemo(
@@ -116,6 +186,16 @@ export const InsightsScreen: React.FC = () => {
   const [accName, setAccName] = useState('');
   const [accType, setAccType] = useState<AccountType>('bank');
   const [accBalance, setAccBalance] = useState('0');
+  const [currencyDrawer, setCurrencyDrawer] = useState(false);
+
+  const CURRENCY_META: Record<string, string> = {
+    INR: 'Indian Rupee (₹)',
+    USD: 'US Dollar ($)',
+    EUR: 'Euro (€)',
+    GBP: 'British Pound (£)',
+    AED: 'UAE Dirham',
+    SGD: 'Singapore Dollar',
+  };
 
   const shareTextFile = async (filename: string, content: string) => {
     const uri = `${FileSystem.cacheDirectory}${filename}`;
@@ -157,9 +237,26 @@ export const InsightsScreen: React.FC = () => {
     await shareTextFile(`paisio-ledger-${new Date().toISOString().slice(0, 10)}.csv`, csv);
   };
 
+  const handleShareHtmlReport = async () => {
+    const map: Record<string, LoanInstallment[]> = {};
+    for (const i of loanInstallments) {
+      if (!map[i.loanId]) map[i.loanId] = [];
+      map[i.loanId].push(i);
+    }
+    const nw = computeFullNetWorth(accounts, loans, map, assets);
+    const html = generateHtmlReport({
+      title: 'Paisio Financial & Loan Statement',
+      netWorthMinor: nw.totalNetWorthWithAssetsMinor,
+      incomeMinor: cashFlow.incomeMinor,
+      spendingMinor: cashFlow.spendingMinor,
+      loans,
+    });
+    await shareTextFile(`paisio-statement-${new Date().toISOString().slice(0, 10)}.html`, html);
+  };
+
   const handleImportCsv = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/plain', '*/*'] });
-    if (res.canceled || !res.assets?.[0]) return;
+    const res = await pickDocumentSafe({ type: ['text/csv', 'text/plain', '*/*'] });
+    if (!res || res.canceled || !res.assets?.[0]) return;
     const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
     const defaultAcc = accounts[0]?.id ?? '';
     const preview = parseCsvImport(text, defaultAcc);
@@ -180,8 +277,8 @@ export const InsightsScreen: React.FC = () => {
   };
 
   const handlePickRestoreFile = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: ['*/*'] });
-    if (res.canceled || !res.assets?.[0]) return;
+    const res = await pickDocumentSafe({ type: ['*/*'] });
+    if (!res || res.canceled || !res.assets?.[0]) return;
     const raw = await FileSystem.readAsStringAsync(res.assets[0].uri);
     try {
       const parsed = JSON.parse(raw);
@@ -239,6 +336,10 @@ export const InsightsScreen: React.FC = () => {
     setPinModal(true);
   };
 
+  const displayCurr = settings.displayCurrency || 'INR';
+  const fmt = (inrMinor: number, opts?: { showDecimals?: boolean; showSign?: boolean }) =>
+    formatMoney(convertMinorCurrency(inrMinor, 'INR', displayCurr), displayCurr, opts);
+
   const handleSavePin = async () => {
     if (pinValue.length < 4) {
       Alert.alert('Invalid PIN', 'Enter a 4-digit PIN.');
@@ -251,73 +352,156 @@ export const InsightsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: palette.bg }]} contentContainerStyle={styles.content}>
-      {/* Segmented Switcher: Analytics | Settings */}
+    <ScrollView
+      style={[styles.container, { backgroundColor: palette.bg }]}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
+    >
+      {/* Animated Segmented Switcher: Analytics | Settings */}
       <GlassSurface palette={palette} variant="pill" style={styles.segmentWrap}>
-        {(['analytics', 'settings'] as const).map((tab) => {
-          const active = sectionTab === tab;
-          return (
-            <Pressable
-              key={tab}
-              onPress={() => setSectionTab(tab)}
+        <View
+          style={styles.segmentTrack}
+          onLayout={(e) => setSegmentWidth(e.nativeEvent.layout.width)}
+        >
+          {segmentWidth > 0 ? (
+            <Animated.View
+              pointerEvents="none"
               style={[
-                styles.segmentBtn,
-                active && { backgroundColor: palette.primary },
+                styles.segmentThumb,
+                {
+                  width: (segmentWidth - 4) / 2,
+                  backgroundColor: palette.primary,
+                  transform: [
+                    {
+                      translateX: thumbAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, (segmentWidth - 4) / 2 + 4],
+                      }),
+                    },
+                  ],
+                },
               ]}
-            >
-              <Ionicons
-                name={tab === 'analytics' ? 'stats-chart' : 'settings'}
-                size={15}
-                color={active ? palette.primaryText : palette.textMuted}
-              />
-              <Text
-                style={{
-                  color: active ? palette.primaryText : palette.textMuted,
-                  fontWeight: '700',
-                  fontSize: 13,
-                  textTransform: 'capitalize',
-                }}
+            />
+          ) : null}
+          {(['analytics', 'settings'] as const).map((tab) => {
+            const active = sectionTab === tab;
+            return (
+              <Pressable
+                key={tab}
+                onPress={() => switchSection(tab)}
+                style={styles.segmentBtn}
               >
-                {tab}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Ionicons
+                  name={tab === 'analytics' ? 'stats-chart' : 'settings'}
+                  size={15}
+                  color={active ? palette.primaryText : palette.textMuted}
+                />
+                <Text
+                  style={{
+                    color: active ? palette.primaryText : palette.textMuted,
+                    fontWeight: '700',
+                    fontSize: 13,
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {tab}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </GlassSurface>
+
+      <Animated.View
+        style={{
+          opacity: contentFade,
+          transform: [{ translateX: contentSlide }],
+        }}
+      >
 
       {sectionTab === 'analytics' ? (
         <>
-          {/* Cash Flow Card */}
+          {/* Full Net Worth, Subscriptions, Goals, Assets */}
+          <AnalyticsExtras palette={palette} />
+
+          {/* Period Filter right with the Chart & Cash Flow data */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, marginBottom: SPACING.sm, marginTop: SPACING.xs }}
+          >
+            {(['daily', 'weekly', 'monthly', 'yearly', 'all'] as AnalyticsPeriod[]).map((p) => {
+              const active = analyticsPeriod === p;
+              return (
+                <Pressable
+                  key={p}
+                  onPress={() => setAnalyticsPeriod(p)}
+                  style={[
+                    styles.pill,
+                    {
+                      backgroundColor: active ? palette.primary : palette.surface,
+                      borderWidth: 1,
+                      borderColor: active ? palette.primary : palette.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: active ? palette.primaryText : palette.textMuted,
+                      fontWeight: '700',
+                      fontSize: 12,
+                      textTransform: 'capitalize',
+                    }}
+                  >
+                    {p}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Income vs Spending Chart */}
+          <IncomeExpenseBarChart
+            buckets={trendBuckets}
+            displayCurrency={displayCurr}
+            palette={palette}
+            title="Cash Flow"
+          />
+
+          {/* Cash Flow Summary Card */}
           <GlassSurface palette={palette} variant="card" interactive style={styles.card}>
             <Pressable
               onPress={() =>
                 setExplainState({
                   visible: true,
-                  title: t.insights.cashFlow,
+                  title: `${analyticsPeriod.toUpperCase()} Cash Flow`,
                   totalMinor: cashFlow.spendingMinor,
                   rule: 'Includes expenses, EMI interest, and refunds (subtracted). Excludes EMI principal repayments, group settlements, and internal transfers.',
                   txs: cashFlow.contributingTransactions,
                 })
               }
             >
-              <Text style={[styles.sectionTitle, { color: palette.text }]}>{t.insights.cashFlow}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                {analyticsPeriod === 'all'
+                  ? 'All-Time Summary'
+                  : `${analyticsPeriod.charAt(0).toUpperCase() + analyticsPeriod.slice(1)} Summary`}
+              </Text>
               <View style={styles.cfRow}>
                 <View>
                   <Text style={{ color: palette.textMuted, fontSize: 12 }}>{t.insights.income}</Text>
                   <Text style={{ color: palette.income, fontSize: 18, fontWeight: '800' }}>
-                    {formatMoney(cashFlow.incomeMinor)}
+                    {fmt(cashFlow.incomeMinor)}
                   </Text>
                 </View>
                 <View>
                   <Text style={{ color: palette.textMuted, fontSize: 12 }}>{t.insights.spending}</Text>
                   <Text style={{ color: palette.expense, fontSize: 18, fontWeight: '800' }}>
-                    {formatMoney(cashFlow.spendingMinor)}
+                    {fmt(cashFlow.spendingMinor)}
                   </Text>
                 </View>
                 <View>
                   <Text style={{ color: palette.textMuted, fontSize: 12 }}>{t.insights.savings}</Text>
                   <Text style={{ color: palette.primary, fontSize: 18, fontWeight: '800' }}>
-                    {formatMoney(cashFlow.netSavingsMinor)}
+                    {fmt(cashFlow.netSavingsMinor)}
                   </Text>
                 </View>
               </View>
@@ -330,8 +514,21 @@ export const InsightsScreen: React.FC = () => {
             </Pressable>
           </GlassSurface>
 
-          {/* Full Net Worth, Subscriptions, Goals, Assets */}
-          <AnalyticsExtras palette={palette} />
+          {/* Category Donut / Breakdown */}
+          <CategoryDonutChart
+            items={catBreakdown}
+            displayCurrency={displayCurr}
+            palette={palette}
+            onSelectCategory={(item) =>
+              setExplainState({
+                visible: true,
+                title: item.categoryName,
+                totalMinor: item.amountMinor,
+                rule: `Group analytics mode: ${settings.groupAnalyticsMode.replace('_', ' ')}`,
+                txs: item.transactions,
+              })
+            }
+          />
 
           {/* Category Breakdown */}
           <GlassSurface palette={palette} variant="card" style={styles.card}>
@@ -523,6 +720,27 @@ export const InsightsScreen: React.FC = () => {
             APPEARANCE & PRIVACY
           </Text>
           <GlassSurface palette={palette} variant="card" style={styles.card}>
+            <Pressable
+              onPress={() => setCurrencyDrawer(true)}
+              style={[
+                styles.settingRow,
+                { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border, marginBottom: 10 },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[styles.iconBadge, { backgroundColor: '#0284C7' }]}>
+                  <Ionicons name="cash-outline" size={16} color="#FFFFFF" />
+                </View>
+                <Text style={{ color: palette.text, fontWeight: '600' }}>Display Currency</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
+                  {displayCurr}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={palette.textMuted} />
+              </View>
+            </Pressable>
+
             <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13, marginBottom: 8 }}>
               {t.insights.theme}
             </Text>
@@ -586,9 +804,9 @@ export const InsightsScreen: React.FC = () => {
             </View>
           </GlassSurface>
 
-          {/* Backup & Portability */}
+          {/* Backup & Restore */}
           <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
-            BACKUP & PORTABILITY
+            BACKUP & RESTORE
           </Text>
           <GlassSurface palette={palette} variant="card" style={[styles.card, { paddingVertical: 4 }]}>
             {[
@@ -599,28 +817,16 @@ export const InsightsScreen: React.FC = () => {
                 onPress: () => setPassphraseModal({ mode: 'export' }),
               },
               {
-                icon: 'code-slash' as const,
-                bg: '#2563EB',
-                label: t.insights.exportJson,
-                onPress: handleExportJson,
-              },
-              {
-                icon: 'grid' as const,
-                bg: '#059669',
-                label: t.insights.exportCsv,
-                onPress: handleExportCsv,
-              },
-              {
-                icon: 'download' as const,
-                bg: '#D97706',
-                label: t.insights.importCsv,
-                onPress: handleImportCsv,
-              },
-              {
                 icon: 'refresh' as const,
                 bg: '#7C3AED',
                 label: t.insights.restoreBackup,
                 onPress: handlePickRestoreFile,
+              },
+              {
+                icon: 'code-slash' as const,
+                bg: '#2563EB',
+                label: t.insights.exportJson,
+                onPress: handleExportJson,
               },
             ].map((row, idx, arr) => (
               <Pressable
@@ -645,55 +851,162 @@ export const InsightsScreen: React.FC = () => {
             ))}
           </GlassSurface>
 
-          {/* Language, Rules, Parsers, Reports & Sync */}
-          <SettingsExtras
-            palette={palette}
-            incomeMinor={cashFlow.incomeMinor}
-            spendingMinor={cashFlow.spendingMinor}
-          />
-
-          {/* About & Developer */}
-          <Text style={[styles.groupLabel, { color: palette.textMuted }]}>ABOUT & DEVELOPER</Text>
+          {/* Data Portability & Reports */}
+          <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
+            DATA PORTABILITY & REPORTS
+          </Text>
           <GlassSurface palette={palette} variant="card" style={[styles.card, { paddingVertical: 4 }]}>
-            <View
-              style={[
-                styles.listRow,
-                { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border },
-              ]}
-            >
-              <View style={[styles.iconBadge, { backgroundColor: '#0F766E' }]}>
-                <Ionicons name="person" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
-                  Sunny Sahsi
+            {[
+              {
+                icon: 'grid' as const,
+                bg: '#059669',
+                label: t.insights.exportCsv,
+                onPress: handleExportCsv,
+              },
+              {
+                icon: 'download' as const,
+                bg: '#D97706',
+                label: t.insights.importCsv,
+                onPress: handleImportCsv,
+              },
+              {
+                icon: 'document-text' as const,
+                bg: '#0EA5E9',
+                label: 'Financial & Loan Statement (HTML)',
+                onPress: handleShareHtmlReport,
+              },
+            ].map((row, idx, arr) => (
+              <Pressable
+                key={row.label}
+                onPress={row.onPress}
+                style={[
+                  styles.listRow,
+                  idx < arr.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: palette.border,
+                  },
+                ]}
+              >
+                <View style={[styles.iconBadge, { backgroundColor: row.bg }]}>
+                  <Ionicons name={row.icon} size={16} color="#FFFFFF" />
+                </View>
+                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14, flex: 1 }}>
+                  {row.label}
                 </Text>
-                <Text style={{ color: palette.textMuted, fontSize: 11 }}>Developer</Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={() => void Linking.openURL('https://sunnysahsi.com')}
-              style={styles.listRow}
-            >
-              <View style={[styles.iconBadge, { backgroundColor: '#2563EB' }]}>
-                <Ionicons name="globe-outline" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 14 }}>
-                  sunnysahsi.com
-                </Text>
-                <Text style={{ color: palette.textMuted, fontSize: 11 }}>Developer Website</Text>
-              </View>
-              <Ionicons name="open-outline" size={17} color={palette.textMuted} />
-            </Pressable>
+                <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+              </Pressable>
+            ))}
           </GlassSurface>
+
+          {/* Language & Auto-Categorization Rules */}
+          <SettingsExtras palette={palette} />
+
+          {/* Legal & Play Store Compliance */}
+          <Text style={[styles.groupLabel, { color: palette.textMuted }]}>LEGAL & ABOUT</Text>
+          <GlassSurface palette={palette} variant="card" style={[styles.card, { paddingVertical: 4 }]}>
+            {[
+              {
+                id: 'privacy' as LegalDocId,
+                label: 'Privacy Policy',
+                icon: 'shield-checkmark-outline' as const,
+                bg: '#0F766E',
+              },
+              {
+                id: 'terms' as LegalDocId,
+                label: 'Terms & Conditions',
+                icon: 'document-text-outline' as const,
+                bg: '#2563EB',
+              },
+              {
+                id: 'data_safety' as LegalDocId,
+                label: 'Data Safety & Permissions',
+                icon: 'lock-closed-outline' as const,
+                bg: '#7C3AED',
+              },
+              {
+                id: 'licenses' as LegalDocId,
+                label: 'Open Source & App Info',
+                icon: 'code-slash-outline' as const,
+                bg: '#475569',
+              },
+            ].map((item, idx, arr) => (
+              <Pressable
+                key={item.id}
+                onPress={() => setLegalDoc(item.id)}
+                style={[
+                  styles.listRow,
+                  idx < arr.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: palette.border,
+                  },
+                ]}
+              >
+                <View style={[styles.iconBadge, { backgroundColor: item.bg }]}>
+                  <Ionicons name={item.icon} size={16} color="#FFFFFF" />
+                </View>
+                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14, flex: 1 }}>
+                  {item.label}
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+              </Pressable>
+            ))}
+          </GlassSurface>
+
+          {/* Developer */}
+          <Text style={[styles.groupLabel, { color: palette.textMuted }]}>DEVELOPER</Text>
+          <DeveloperCard palette={palette} />
 
           <Text style={[styles.footerNote, { color: palette.textMuted }]}>
             Paisio v1.0.0 · Built by Sunny Sahsi · sunnysahsi.com
           </Text>
         </>
       )}
+      </Animated.View>
+
+      {/* Currency Picker Drawer */}
+      <BottomDrawer
+        visible={currencyDrawer}
+        onClose={() => setCurrencyDrawer(false)}
+        palette={palette}
+        maxHeight="60%"
+      >
+        <View style={{ padding: SPACING.xl }}>
+          <Text style={[styles.sectionTitle, { color: palette.text, marginBottom: 12 }]}>
+            Select Display Currency
+          </Text>
+          {(Object.keys(EXCHANGE_RATES_TO_INR) as CurrencyCode[]).map((curr, idx, arr) => {
+            const active = displayCurr === curr;
+            return (
+              <Pressable
+                key={curr}
+                onPress={() => {
+                  void updateSettings({ displayCurrency: curr });
+                  setCurrencyDrawer(false);
+                }}
+                style={[
+                  styles.listRow,
+                  idx < arr.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: palette.border,
+                  },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
+                    {curr}
+                  </Text>
+                  <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                    {CURRENCY_META[curr] ?? curr}
+                  </Text>
+                </View>
+                {active ? (
+                  <Ionicons name="checkmark-circle" size={20} color={palette.primary} />
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </BottomDrawer>
 
       {/* Explain Modal */}
       <ExplainModal
@@ -707,10 +1020,14 @@ export const InsightsScreen: React.FC = () => {
         onClose={() => setExplainState((s) => ({ ...s, visible: false }))}
       />
 
-      {/* Passphrase Modal */}
-      <Modal visible={Boolean(passphraseModal)} transparent animationType="fade" onRequestClose={() => setPassphraseModal(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      {/* Passphrase Drawer */}
+      <BottomDrawer
+        visible={Boolean(passphraseModal)}
+        onClose={() => setPassphraseModal(null)}
+        palette={palette}
+        maxHeight="50%"
+      >
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {passphraseModal?.mode === 'export' ? 'Encrypt Backup' : 'Decrypt Backup'}
             </Text>
@@ -735,14 +1052,19 @@ export const InsightsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Continue</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* PIN Setup Modal */}
-      <Modal visible={pinModal} transparent animationType="fade" onRequestClose={() => setPinModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
+
+      {/* PIN Setup Drawer */}
+      <BottomDrawer
+        visible={pinModal}
+        onClose={() => setPinModal(false)}
+        palette={palette}
+        maxHeight="50%"
+      >
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Set App Lock PIN</Text>
             <TextInput
               value={pinValue}
@@ -762,14 +1084,19 @@ export const InsightsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Enable</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* Add Budget Modal */}
-      <Modal visible={budgetModal} transparent animationType="fade" onRequestClose={() => setBudgetModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
+
+      {/* Add Budget Drawer */}
+      <BottomDrawer
+        visible={budgetModal}
+        onClose={() => setBudgetModal(false)}
+        palette={palette}
+        maxHeight="65%"
+      >
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>{t.insights.addBudget}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
               {categories.filter((c) => c.kind !== 'income').map((c) => (
@@ -822,14 +1149,19 @@ export const InsightsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* Add/Edit Account Modal */}
-      <Modal visible={accModal} transparent animationType="fade" onRequestClose={() => setAccModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
+
+      {/* Add/Edit Account Drawer */}
+      <BottomDrawer
+        visible={accModal}
+        onClose={() => setAccModal(false)}
+        palette={palette}
+        maxHeight="70%"
+      >
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {editingAcc ? 'Edit Account' : t.insights.addAccount}
             </Text>
@@ -928,9 +1260,10 @@ export const InsightsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
+
+      <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
     </ScrollView>
   );
 };
@@ -939,11 +1272,21 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xxxl },
   segmentWrap: {
-    flexDirection: 'row',
     padding: 4,
     borderRadius: RADII.pill,
     marginBottom: SPACING.lg,
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    position: 'relative',
     gap: 4,
+  },
+  segmentThumb: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
   },
   segmentBtn: {
     flex: 1,

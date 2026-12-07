@@ -1,10 +1,9 @@
 import React from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, StyleSheet, Text, View, Pressable } from 'react-native';
 import { formatMoney } from '../domain/money';
 import { Category, Transaction } from '../domain/types';
 import { ThemePalette } from '../theme/tokens';
-import { GlassSurface } from './GlassSurface';
+import { BottomDrawer } from './BottomDrawer';
 import { TransactionRow } from './TransactionRow';
 
 interface ExplainModalProps {
@@ -29,66 +28,48 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
   onClose,
 }) => {
   const catMap = new Map(categories.map((c) => [c.id, c]));
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <GlassSurface
-          palette={palette}
-          variant="hero"
-          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}
-        >
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
-              <Text style={[styles.total, { color: palette.primary }]}>
-                {formatMoney(totalMinor)}
-              </Text>
-            </View>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
-              <Text style={[styles.closeText, { color: palette.primary }]}>Done</Text>
-            </Pressable>
+    <BottomDrawer visible={visible} onClose={onClose} palette={palette} maxHeight="82%">
+      <View style={styles.content}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
+            <Text style={[styles.total, { color: palette.primary }]}>
+              {formatMoney(totalMinor)}
+            </Text>
           </View>
+          <Pressable onPress={onClose} style={styles.closeBtn}>
+            <Text style={[styles.closeText, { color: palette.primary }]}>Done</Text>
+          </Pressable>
+        </View>
 
-          <View style={[styles.ruleBox, { backgroundColor: palette.primarySoft }]}>
-            <Text style={[styles.ruleText, { color: palette.text }]}>{ruleExplanation}</Text>
-          </View>
+        <View style={[styles.ruleBox, { backgroundColor: palette.primarySoft }]}>
+          <Text style={[styles.ruleText, { color: palette.text }]}>{ruleExplanation}</Text>
+        </View>
 
-          <FlatList
-            data={transactions}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <TransactionRow
-                tx={item}
-                category={catMap.get(item.categoryId ?? '')}
-                palette={palette}
-              />
-            )}
-            ListEmptyComponent={
-              <Text style={[styles.empty, { color: palette.textMuted }]}>
-                No transactions in this calculation.
-              </Text>
-            }
-          />
-        </GlassSurface>
+        <FlatList
+          data={transactions}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <TransactionRow
+              tx={item}
+              category={catMap.get(item.categoryId ?? '')}
+              palette={palette}
+            />
+          )}
+          ListEmptyComponent={
+            <Text style={[styles.empty, { color: palette.textMuted }]}>
+              No transactions in this calculation.
+            </Text>
+          }
+        />
       </View>
-    </Modal>
+    </BottomDrawer>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    maxHeight: '82%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    borderTopWidth: 1,
-  },
+  content: { paddingHorizontal: 20, paddingTop: 8, maxHeight: '100%' },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   title: { fontSize: 18, fontWeight: '700' },
   total: { fontSize: 24, fontWeight: '800', marginTop: 2 },

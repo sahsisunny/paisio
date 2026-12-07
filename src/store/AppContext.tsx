@@ -86,6 +86,14 @@ interface AppContextValue {
   updateAccount: (account: Account) => Promise<void>;
   deleteAccount: (accountId: string) => Promise<void>;
 
+  addCategory: (input: {
+    name: string;
+    kind: Category['kind'];
+    iconName?: string;
+    emoji?: string;
+    color?: string;
+  }) => Promise<Category>;
+
   addTransaction: (input: {
     type: TransactionType;
     amountMinor: number;
@@ -513,6 +521,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return prev.map((a) => (a.id === accountId ? archived : a));
     });
   }, []);
+
+  const addCategory = useCallback(
+    async (input: { name: string; kind: Category['kind']; iconName?: string; emoji?: string; color?: string }) => {
+      const cat: Category = {
+        id: generateId('cat'),
+        name: input.name.trim(),
+        nameHi: input.name.trim(),
+        emoji: input.emoji?.trim() || '🏷️',
+        iconName: input.emoji?.trim() ? undefined : input.iconName ?? 'pricetag',
+        color: input.color ?? '#0F766E',
+        kind: input.kind,
+        isSystem: false,
+      };
+      const next = [...categories, cat];
+      await replaceCollection('categories', next);
+      setCategories(next);
+      return cat;
+    },
+    [categories]
+  );
 
   const addTransaction = useCallback(
     async (input: {
@@ -1342,6 +1370,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addAccount,
       updateAccount,
       deleteAccount,
+      addCategory,
       addTransaction,
       updateTransaction,
       deleteTransaction,
@@ -1398,6 +1427,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addAccount,
       updateAccount,
       deleteAccount,
+      addCategory,
       addTransaction,
       updateTransaction,
       deleteTransaction,

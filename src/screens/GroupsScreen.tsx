@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocumentSafe } from '../utils/documentPicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomDrawer } from '../components/BottomDrawer';
 import { GlassSurface } from '../components/GlassSurface';
 import { GroupExpenseComposer } from '../components/GroupExpenseComposer';
 import { generateId } from '../domain/ledger';
@@ -64,6 +65,7 @@ export const GroupsScreen: React.FC = () => {
 
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+  const insets = useSafeAreaInsets();
 
   const visibleGroups = useMemo(() => groups.filter((g) => !g.isDeleted), [groups]);
 
@@ -335,7 +337,7 @@ export const GroupsScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       {viewMode === 'list' ? (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 140 }]}>
           {/* Top Search & Create Group Bar */}
           <View style={styles.topActionsRow}>
             <View
@@ -429,8 +431,8 @@ export const GroupsScreen: React.FC = () => {
           {/* Import Splitwise CSV Button */}
           <Pressable
             onPress={async () => {
-              const res = await DocumentPicker.getDocumentAsync({ type: ['text/csv', '*/*'] });
-              if (res.canceled || !res.assets?.[0]) return;
+              const res = await pickDocumentSafe({ type: ['text/csv', '*/*'] });
+              if (!res || res.canceled || !res.assets?.[0]) return;
               const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
               const count = await importSplitwiseGroup(
                 text,
@@ -448,7 +450,7 @@ export const GroupsScreen: React.FC = () => {
         </ScrollView>
       ) : activeGroup && activeSummary ? (
         /* Group Detail View (Image 2) */
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 140 }]}>
           {/* Detail Top Bar */}
           <View style={styles.detailHeader}>
             <Pressable
@@ -709,14 +711,21 @@ export const GroupsScreen: React.FC = () => {
         </ScrollView>
       ) : null}
 
-      {/* Floating + Add expense button (Image 1 & 2) */}
+      {/* Floating + Add expense button */}
       {activeGroup ? (
         <Pressable
           onPress={() => {
             setEditingExpense(null);
             setComposerOpen(true);
           }}
-          style={[styles.fab, { backgroundColor: palette.income, ...CARD_SHADOW }]}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: palette.income,
+              bottom: Math.max(insets.bottom, 16) + 76,
+              ...CARD_SHADOW,
+            },
+          ]}
         >
           <Ionicons name="receipt-outline" size={18} color="#FFFFFF" />
           <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>Add expense</Text>
@@ -736,15 +745,14 @@ export const GroupsScreen: React.FC = () => {
         />
       ) : null}
 
-      {/* New Group Modal */}
-      <Modal
+      {/* New Group Drawer */}
+      <BottomDrawer
         visible={newGroupModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setNewGroupModal(false)}
+        onClose={() => setNewGroupModal(false)}
+        palette={palette}
+        maxHeight="70%"
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+        <View style={{ padding: SPACING.lg }}>
             <Text style={[styles.modalTitle, { color: palette.text }]}>{t.groups.createGroup}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
               {GROUP_CATEGORIES.map((gc) => {
@@ -800,19 +808,17 @@ export const GroupsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Create</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* Add Friend Modal */}
-      <Modal
+      {/* Add Friend Drawer */}
+      <BottomDrawer
         visible={addMemberModal}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setAddMemberModal(false)}
+        onClose={() => setAddMemberModal(false)}
+        palette={palette}
+        maxHeight="50%"
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+        <View style={{ padding: SPACING.lg }}>
             <Text style={[styles.modalTitle, { color: palette.text }]}>Add Friend to Group</Text>
             <TextInput
               value={newMemberName}
@@ -832,19 +838,17 @@ export const GroupsScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Add</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* Custom Settle-Up Modal */}
-      <Modal
+      {/* Custom Settle-Up Drawer */}
+      <BottomDrawer
         visible={settleModal}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setSettleModal(false)}
+        onClose={() => setSettleModal(false)}
+        palette={palette}
+        maxHeight="75%"
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+        <ScrollView contentContainerStyle={{ padding: SPACING.lg }}>
             <Text style={[styles.modalTitle, { color: palette.text }]}>{t.groups.settleUp}</Text>
             <Text style={[styles.label, { color: palette.textMuted }]}>Payer (Who paid)</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
@@ -914,9 +918,8 @@ export const GroupsScreen: React.FC = () => {
                 <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Record Settlement</Text>
               </Pressable>
             </View>
-          </View>
-        </View>
-      </Modal>
+        </ScrollView>
+      </BottomDrawer>
     </View>
   );
 };

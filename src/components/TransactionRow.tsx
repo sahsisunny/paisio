@@ -2,9 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatMoney } from '../domain/money';
-import { Category, Transaction } from '../domain/types';
+import { convertMinorCurrency } from '../domain/p2Features';
+import { Category, CurrencyCode, Transaction } from '../domain/types';
 import { getCategoryIcon } from '../theme/icons';
 import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, ThemePalette } from '../theme/tokens';
+import { formatDisplayTime } from './DateTimeField';
 import { GlassSurface } from './GlassSurface';
 
 interface TransactionRowProps {
@@ -12,6 +14,7 @@ interface TransactionRowProps {
   category?: Category;
   accountName?: string;
   hideBalance?: boolean;
+  displayCurrency?: CurrencyCode;
   palette: ThemePalette;
   onPress?: () => void;
   onLongPress?: () => void;
@@ -22,6 +25,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
   category,
   accountName,
   hideBalance = false,
+  displayCurrency,
   palette,
   onPress,
   onLongPress,
@@ -35,9 +39,11 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
     ? palette.textMuted
     : palette.expense;
 
+  const targetCurr = displayCurrency ?? tx.currency;
+  const convertedMinor = convertMinorCurrency(tx.amountMinor, tx.currency, targetCurr);
   const amountStr = hideBalance
-    ? '₹••••'
-    : formatMoney(tx.amountMinor, tx.currency, { showSign: isPositive });
+    ? '••••'
+    : formatMoney(convertedMinor, targetCurr, { showSign: isPositive });
 
   return (
     <GlassSurface palette={palette} variant="card" interactive style={styles.rowOuter}>
@@ -48,11 +54,15 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
         accessibilityRole="button"
       >
       <View style={[styles.emojiBox, { backgroundColor: palette.surfaceAlt }]}>
-        <Ionicons
-          name={getCategoryIcon(category?.id ?? tx.categoryId)}
-          size={20}
-          color={category?.color ?? palette.primary}
-        />
+        {category && !category.isSystem && category.emoji && category.emoji !== '🏷️' ? (
+          <Text style={styles.emoji}>{category.emoji}</Text>
+        ) : (
+          <Ionicons
+            name={getCategoryIcon(category?.id ?? tx.categoryId, category?.iconName)}
+            size={20}
+            color={category?.color ?? palette.primary}
+          />
+        )}
       </View>
 
       <View style={styles.mid}>
@@ -60,7 +70,10 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
           {tx.merchant || tx.note || category?.name || tx.type}
         </Text>
         <Text style={[styles.meta, { color: palette.textMuted }]} numberOfLines={1}>
-          {tx.dateISO.slice(0, 10)} · {accountName ?? 'Account'} · {tx.paymentRail.toUpperCase()}
+          {tx.dateISO.includes('T')
+            ? `${tx.dateISO.slice(0, 10)} ${formatDisplayTime(tx.dateISO.slice(11, 16))}`
+            : tx.dateISO.slice(0, 10)}{' '}
+          · {accountName ?? 'Account'} · {tx.paymentRail.toUpperCase()}
           {tx.tags.length > 0 ? ` · #${tx.tags.join(' #')}` : ''}
         </Text>
       </View>

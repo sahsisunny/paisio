@@ -1,18 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
 import { computeNetWorth } from '../domain/insights';
 import { formatMoney } from '../domain/money';
+import { convertMinorCurrency } from '../domain/p2Features';
 import { LoanInstallment, Transaction } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
@@ -34,7 +30,9 @@ export const HomeScreen: React.FC = () => {
 
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+  const insets = useSafeAreaInsets();
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const installmentsByLoan = useMemo(() => {
     const map: Record<string, LoanInstallment[]> = {};
@@ -85,12 +83,16 @@ export const HomeScreen: React.FC = () => {
   const accMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const defaultAccountId = accounts.find((a) => !a.isArchived)?.id ?? '';
 
-  const mask = (minor: number) => (settings.hideBalances ? '₹••••' : formatMoney(minor, 'INR'));
+  const displayCurr = settings.displayCurrency || 'INR';
+  const mask = (minor: number) =>
+    settings.hideBalances
+      ? '••••'
+      : formatMoney(convertMinorCurrency(minor, 'INR', displayCurr), displayCurr);
 
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
       keyboardShouldPersistTaps="handled"
     >
       {/* Net Worth Hero Card */}
@@ -160,6 +162,7 @@ export const HomeScreen: React.FC = () => {
           category={catMap.get(tx.categoryId ?? '')}
           accountName={accMap.get(tx.accountId)?.name}
           hideBalance={settings.hideBalances}
+          displayCurrency={displayCurr}
           palette={palette}
           onPress={() => setEditingTx(tx)}
         />
@@ -215,9 +218,20 @@ export const HomeScreen: React.FC = () => {
       ))}
 
       {/* Recent Activity */}
-      <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 12, marginBottom: 8 }]}>
-        {t.home.recentTransactions}
-      </Text>
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 12 }]}>
+          {t.home.recentTransactions}
+        </Text>
+        <Pressable
+          onPress={() => {
+            setEditingTx(null);
+            setComposerOpen(true);
+          }}
+          style={[styles.smallBtn, { backgroundColor: palette.primarySoft, marginTop: 12 }]}
+        >
+          <Text style={[styles.smallBtnText, { color: palette.primary }]}>+ Add Entry</Text>
+        </Pressable>
+      </View>
 
       {recentTxs.map((tx) => (
         <TransactionRow
@@ -226,15 +240,22 @@ export const HomeScreen: React.FC = () => {
           category={catMap.get(tx.categoryId ?? '')}
           accountName={accMap.get(tx.accountId)?.name}
           hideBalance={settings.hideBalances}
+          displayCurrency={displayCurr}
           palette={palette}
-          onPress={() => setEditingTx(tx)}
+          onPress={() => {
+            setEditingTx(tx);
+            setComposerOpen(true);
+          }}
         />
       ))}
 
       <TransactionFormModal
-        visible={Boolean(editingTx)}
+        visible={composerOpen}
         editingTx={editingTx}
-        onClose={() => setEditingTx(null)}
+        onClose={() => {
+          setComposerOpen(false);
+          setEditingTx(null);
+        }}
       />
     </ScrollView>
   );

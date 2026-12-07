@@ -1,31 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
-  Modal,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { BottomDrawer } from './BottomDrawer';
 import { formatMoney, parseMoneyInput } from '../domain/money';
 import {
-  EXCHANGE_RATES_TO_INR,
   computeFullNetWorth,
   convertMinorCurrency,
   detectSubscriptions,
-  generateHtmlReport,
   generateLocalSuggestions,
-  generatePrintableRecoveryKey,
 } from '../domain/p2Features';
-import { AssetKind, CurrencyCode, LoanInstallment, SyncDeltaBundle } from '../domain/types';
+import { AssetKind, LoanInstallment } from '../domain/types';
 import { LANGUAGE_LABELS, Language } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon } from '../theme/icons';
@@ -64,7 +56,6 @@ const SettingActionRow: React.FC<{
 export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }) => {
   const {
     settings,
-    updateSettings,
     accounts,
     transactions,
     loans,
@@ -113,25 +104,11 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
 
   return (
     <>
-      {/* Fuller Net Worth + Multi-Currency Switcher */}
+      {/* Fuller Net Worth */}
       <GlassSurface palette={palette} variant="card" style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            Full Net Worth (incl. Assets)
-          </Text>
-          <Pressable
-            onPress={() => {
-              const keys = Object.keys(EXCHANGE_RATES_TO_INR) as CurrencyCode[];
-              const next = keys[(keys.indexOf(displayCurr) + 1) % keys.length];
-              void updateSettings({ displayCurrency: next });
-            }}
-            style={[styles.pill, { backgroundColor: palette.primarySoft }]}
-          >
-            <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 12 }}>
-              {displayCurr}
-            </Text>
-          </Pressable>
-        </View>
+        <Text style={[styles.sectionTitle, { color: palette.text }]}>
+          Full Net Worth (incl. Assets)
+        </Text>
         <Text style={{ color: palette.primary, fontSize: 24, fontWeight: '800', marginTop: 4 }}>
           {fmtDisp(fullNetWorth.totalNetWorthWithAssetsMinor)}
         </Text>
@@ -258,10 +235,9 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
         )}
       </GlassSurface>
 
-      {/* Goal & Asset Modals */}
-      <Modal visible={goalModal} transparent animationType="fade" onRequestClose={() => setGoalModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      {/* Goal & Asset Drawers */}
+      <BottomDrawer visible={goalModal} onClose={() => setGoalModal(false)} palette={palette} maxHeight="55%">
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>New Savings Goal</Text>
             <TextInput
               value={goalName}
@@ -297,13 +273,11 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      <Modal visible={assetModal} transparent animationType="fade" onRequestClose={() => setAssetModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      <BottomDrawer visible={assetModal} onClose={() => setAssetModal(false)} palette={palette} maxHeight="65%">
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Add Manual Asset</Text>
             <TextInput
               value={assetName}
@@ -355,104 +329,27 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
     </>
   );
 };
 
-export const SettingsExtras: React.FC<{
-  palette: ThemePalette;
-  incomeMinor: number;
-  spendingMinor: number;
-}> = ({ palette, incomeMinor, spendingMinor }) => {
+export const SettingsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }) => {
   const {
     settings,
     updateSettings,
-    dedupeSecret,
-    accounts,
     categories,
-    loans,
-    loanInstallments,
-    assets,
     rules,
     addRule,
     toggleRule,
     deleteRule,
-    exportSyncDelta,
-    mergeSyncDelta,
   } = useAppStore();
 
   const [ruleModal, setRuleModal] = useState(false);
   const [rulePattern, setRulePattern] = useState('');
   const [ruleCatId, setRuleCatId] = useState('cat_food');
   const [ruleTags, setRuleTags] = useState('');
-
-  const installmentsByLoan = useMemo(() => {
-    const map: Record<string, LoanInstallment[]> = {};
-    for (const i of loanInstallments) {
-      if (!map[i.loanId]) map[i.loanId] = [];
-      map[i.loanId].push(i);
-    }
-    return map;
-  }, [loanInstallments]);
-
-  const fullNetWorth = useMemo(
-    () => computeFullNetWorth(accounts, loans, installmentsByLoan, assets),
-    [accounts, loans, installmentsByLoan, assets]
-  );
-
-  const handleShareRecoveryKey = async () => {
-    const key = generatePrintableRecoveryKey(dedupeSecret);
-    await Share.share({
-      title: 'Paisio Recovery Key',
-      message: `Paisio Backup Recovery Key (keep offline & private):\n${key}`,
-    });
-  };
-
-  const handleShareHtmlReport = async () => {
-    const html = generateHtmlReport({
-      title: 'Paisio Financial & Loan Statement',
-      netWorthMinor: fullNetWorth.totalNetWorthWithAssetsMinor,
-      incomeMinor,
-      spendingMinor,
-      loans,
-    });
-    const uri = `${FileSystem.cacheDirectory}paisio-report-${new Date().toISOString().slice(0, 10)}.html`;
-    await FileSystem.writeAsStringAsync(uri, html, { encoding: 'utf8' });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri);
-    } else {
-      Alert.alert('Report Saved', uri);
-    }
-  };
-
-  const handleExportSyncDelta = async () => {
-    const bundle = exportSyncDelta();
-    const uri = `${FileSystem.cacheDirectory}paisio-sync-delta.json`;
-    await FileSystem.writeAsStringAsync(uri, JSON.stringify(bundle, null, 2), { encoding: 'utf8' });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri);
-    }
-  };
-
-  const handleMergeSyncDelta = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', '*/*'] });
-    if (res.canceled || !res.assets?.[0]) return;
-    const raw = await FileSystem.readAsStringAsync(res.assets[0].uri);
-    try {
-      const parsed = JSON.parse(raw) as SyncDeltaBundle;
-      if (parsed.format !== 'paisio-sync-delta-v1') {
-        Alert.alert('Invalid file', 'Not a Paisio sync delta bundle.');
-        return;
-      }
-      await mergeSyncDelta(parsed);
-      Alert.alert('Synced', 'Merged incoming device changes.');
-    } catch {
-      Alert.alert('Error', 'Could not parse sync delta bundle.');
-    }
-  };
 
   return (
     <>
@@ -518,50 +415,9 @@ export const SettingsExtras: React.FC<{
         )}
       </GlassSurface>
 
-      {/* Reports, Recovery & Device Sync */}
-      <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
-        REPORTS, RECOVERY & SYNC
-      </Text>
-      <GlassSurface palette={palette} variant="card" style={[styles.card, { paddingVertical: 4 }]}>
-        <SettingActionRow
-          icon="key"
-          iconBg="#D97706"
-          label="Printable Backup Recovery Key"
-          subtitle="Keep offline in a safe place"
-          palette={palette}
-          onPress={handleShareRecoveryKey}
-        />
-        <SettingActionRow
-          icon="print"
-          iconBg="#059669"
-          label="HTML Statement & Loan Report"
-          subtitle="Share or print full summary"
-          palette={palette}
-          onPress={handleShareHtmlReport}
-        />
-        <SettingActionRow
-          icon="sync"
-          iconBg="#2563EB"
-          label="Export Sync Delta Bundle"
-          subtitle="Transfer changes to another device"
-          palette={palette}
-          onPress={handleExportSyncDelta}
-        />
-        <SettingActionRow
-          icon="cloud-download"
-          iconBg="#7C3AED"
-          label="Merge Sync Delta Bundle"
-          subtitle="Import changes from another device"
-          palette={palette}
-          onPress={handleMergeSyncDelta}
-          isLast
-        />
-      </GlassSurface>
-
-      {/* Rule & Capture Test Modals */}
-      <Modal visible={ruleModal} transparent animationType="fade" onRequestClose={() => setRuleModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      {/* Rule Drawer */}
+      <BottomDrawer visible={ruleModal} onClose={() => setRuleModal(false)} palette={palette} maxHeight="65%">
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>New Auto-Rule</Text>
             <TextInput
               value={rulePattern}
@@ -623,9 +479,8 @@ export const SettingsExtras: React.FC<{
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
     </>
   );

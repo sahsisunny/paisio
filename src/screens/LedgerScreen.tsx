@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
 import { filterTransactions } from '../domain/ledger';
@@ -31,6 +32,7 @@ export const LedgerScreen: React.FC = () => {
   const { settings, accounts, categories, transactions, deleteTransaction } = useAppStore();
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+  const insets = useSafeAreaInsets();
 
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TransactionType | 'all' | 'future' | 'past'>('all');
@@ -85,7 +87,12 @@ export const LedgerScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterBar}
+        contentContainerStyle={styles.filterContent}
+      >
         {TYPE_FILTERS.map((tf) => {
           const active = tf === typeFilter;
           return (
@@ -118,13 +125,14 @@ export const LedgerScreen: React.FC = () => {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
         renderItem={({ item }) => (
           <TransactionRow
             tx={item}
             category={catMap.get(item.categoryId ?? '')}
             accountName={accMap.get(item.accountId)?.name}
             hideBalance={settings.hideBalances}
+            displayCurrency={settings.displayCurrency}
             palette={palette}
             onPress={() => {
               setEditingTx(item);
@@ -156,8 +164,16 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11 },
   addBtn: { borderRadius: RADII.md, paddingHorizontal: SPACING.lg, justifyContent: 'center' },
   addBtnText: { fontWeight: '700', fontSize: 14 },
-  filterBar: { maxHeight: 46, paddingHorizontal: SPACING.lg, marginBottom: SPACING.sm },
-  chip: { borderWidth: 1, borderRadius: RADII.pill, paddingHorizontal: 14, paddingVertical: 8, marginRight: SPACING.sm },
+  filterBar: { flexGrow: 0, marginBottom: SPACING.sm },
+  filterContent: { paddingHorizontal: SPACING.lg, alignItems: 'center', gap: SPACING.sm },
+  chip: {
+    height: 34,
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   listContent: { padding: SPACING.lg, paddingTop: SPACING.xs, paddingBottom: SPACING.xxxl },
   empty: { textAlign: 'center', marginTop: 48, fontSize: 14 },
 });

@@ -1,10 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,15 +9,39 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney, parseMoneyInput } from '../domain/money';
-import { PaymentRail, Transaction, TransactionType } from '../domain/types';
+import { AccountType, PaymentRail, Transaction, TransactionType } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
-import { getAccountIcon, getCategoryIcon } from '../theme/icons';
-import { RADII, SPACING, useThemePalette } from '../theme/tokens';
+import {
+  CUSTOM_CATEGORY_ICONS,
+  IoniconName,
+  getAccountIcon,
+  getCategoryIcon,
+} from '../theme/icons';
+import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
+import { BottomDrawer } from './BottomDrawer';
+import { DateTimeField, formatDisplayTime } from './DateTimeField';
+import { GlassSurface } from './GlassSurface';
 
-const RAILS: PaymentRail[] = ['upi', 'cash', 'card', 'netbanking', 'neft_imps', 'wallet'];
+const QUICK_TAGS = ['work', 'travel', 'home', 'family', 'bills', 'health'];
+const QUICK_AMOUNTS = [50, 100, 500, 1000];
+
+function inferRailFromAccountType(accType?: AccountType): PaymentRail {
+  switch (accType) {
+    case 'cash':
+      return 'cash';
+    case 'credit_card':
+      return 'card';
+    case 'upi_wallet':
+      return 'upi';
+    case 'bank':
+    case 'savings':
+      return 'netbanking';
+    default:
+      return 'upi';
+  }
+}
 
 interface TransactionFormModalProps {
   visible: boolean;
@@ -33,21 +54,49 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   editingTx,
   onClose,
 }) => {
-  const { settings, accounts, categories, addTransaction, updateTransaction, deleteTransaction } =
-    useAppStore();
+  const {
+    settings,
+    accounts,
+    categories,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    addCategory,
+  } = useAppStore();
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
 
   const [entryType, setEntryType] = useState<TransactionType>('expense');
   const [amountStr, setAmountStr] = useState('');
   const [merchant, setMerchant] = useState('');
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
-  const [toAccountId, setToAccountId] = useState(accounts[1]?.id ?? '');
+  const [accountId, setAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('cat_food');
-  const [rail, setRail] = useState<PaymentRail>('upi');
-  const [tagsStr, setTagsStr] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [showTagInput, setShowTagInput] = useState(false);
+  const [customTagText, setCustomTagText] = useState('');
   const [note, setNote] = useState('');
   const [dateISO, setDateISO] = useState(new Date().toISOString().slice(0, 10));
+  const [timeHHMM, setTimeHHMM] = useState(new Date().toTimeString().slice(0, 5));
+  const [showDateAndNote, setShowDateAndNote] = useState(false);
+
+  // Add Custom Category modal state
+  const [newCatModal, setNewCatModal] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState<IoniconName>('pricetag');
+  const [newCatEmoji, setNewCatEmoji] = useState('');
+
+  const activeAccounts = useMemo(
+    () => accounts.filter((a) => !a.isArchived && !a.isDeleted),
+    [accounts]
+  );
+
+  const relevantCategories = useMemo(() => {
+    if (entryType === 'income') {
+      return categories.filter((c) => c.kind === 'income' || c.kind === 'both');
+    }
+    return categories.filter((c) => c.kind === 'expense' || c.kind === 'both');
+  }, [categories, entryType]);
 
   const shiftDaysISO = (days: number) => {
     const d = new Date();
@@ -62,55 +111,108 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       setAmountStr((editingTx.amountMinor / 100).toString());
       setMerchant(editingTx.merchant ?? '');
       setAccountId(editingTx.accountId);
-      setToAccountId(editingTx.toAccountId ?? '');
+      setToAccountId(editingTx.toAccountId ?? activeAccounts[1]?.id ?? '');
       setCategoryId(editingTx.categoryId ?? 'cat_other');
-      setRail(editingTx.paymentRail);
-      setTagsStr(editingTx.tags.join(', '));
+      setSelectedTags(editingTx.tags ?? []);
+      setShowTagInput(false);
+      setCustomTagText('');
       setNote(editingTx.note ?? '');
       setDateISO(editingTx.dateISO.slice(0, 10));
+      setTimeHHMM(
+        editingTx.dateISO.includes('T')
+          ? editingTx.dateISO.slice(11, 16)
+          : new Date().toTimeString().slice(0, 5)
+      );
+      setShowDateAndNote(
+        Boolean(editingTx.note || editingTx.dateISO.slice(0, 10) !== shiftDaysISO(0))
+      );
     } else {
       setEntryType('expense');
       setAmountStr('');
       setMerchant('');
-      setAccountId(accounts.find((a) => !a.isArchived)?.id ?? '');
-      setToAccountId(accounts[1]?.id ?? '');
+      setAccountId(activeAccounts[0]?.id ?? '');
+      setToAccountId(activeAccounts[1]?.id ?? '');
       setCategoryId('cat_food');
-      setRail('upi');
-      setTagsStr('');
+      setSelectedTags([]);
+      setShowTagInput(false);
+      setCustomTagText('');
       setNote('');
-      setDateISO(new Date().toISOString().slice(0, 10));
+      setDateISO(shiftDaysISO(0));
+      setTimeHHMM(new Date().toTimeString().slice(0, 5));
+      setShowDateAndNote(false);
     }
-  }, [visible, editingTx, accounts]);
+  }, [visible, editingTx, activeAccounts]);
+
+  const handleTypeSwitch = (nextType: TransactionType) => {
+    setEntryType(nextType);
+    if (nextType === 'income') setCategoryId('cat_salary');
+    else if (nextType === 'expense' && categoryId === 'cat_salary') setCategoryId('cat_food');
+  };
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+    );
+  };
+
+  const addCustomTag = () => {
+    const clean = customTagText.trim().replace(/^#/, '').toLowerCase();
+    if (clean && !selectedTags.includes(clean)) {
+      setSelectedTags((prev) => [...prev, clean]);
+    }
+    setCustomTagText('');
+    setShowTagInput(false);
+  };
+
+  const addQuickAmount = (rupees: number) => {
+    const current = parseFloat(amountStr) || 0;
+    setAmountStr(String(current + rupees));
+  };
+
+  const handleCreateCategory = async () => {
+    if (!newCatName.trim()) return;
+    const created = await addCategory({
+      name: newCatName.trim(),
+      kind: entryType === 'income' ? 'income' : 'expense',
+      iconName: newCatIcon,
+      emoji: newCatEmoji.trim() || undefined,
+    });
+    setCategoryId(created.id);
+    setNewCatName('');
+    setNewCatIcon('pricetag');
+    setNewCatEmoji('');
+    setNewCatModal(false);
+  };
 
   const handleSave = async (keepOpen: boolean) => {
     const amountMinor = parseMoneyInput(amountStr);
-    const chosenAcc = accountId || accounts[0]?.id;
+    const chosenAcc = activeAccounts.find((a) => a.id === accountId) ?? activeAccounts[0];
     if (!amountMinor || amountMinor <= 0 || !chosenAcc) {
-      Alert.alert('Invalid amount', 'Please enter a valid amount greater than 0.');
+      Alert.alert('Enter Amount', 'Please enter an amount greater than ₹0.');
       return;
     }
 
-    const tags = tagsStr
-      .split(',')
-      .map((s) => s.trim().replace(/^#/, '').toLowerCase())
-      .filter(Boolean);
-
+    const rail = editingTx?.paymentRail ?? inferRailFromAccountType(chosenAcc.type);
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateISO.trim())
       ? dateISO.trim()
-      : new Date().toISOString().slice(0, 10);
+      : shiftDaysISO(0);
+    const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(timeHHMM.trim())
+      ? timeHHMM.trim()
+      : new Date().toTimeString().slice(0, 5);
+    const fullDateTimeISO = `${validDate}T${validTime}:00`;
 
     if (editingTx) {
       await updateTransaction({
         ...editingTx,
         type: entryType,
         amountMinor,
-        accountId: chosenAcc,
+        accountId: chosenAcc.id,
         toAccountId: entryType === 'transfer' ? toAccountId : undefined,
         categoryId,
         merchant: merchant.trim() || undefined,
         note: note.trim() || undefined,
-        tags,
-        dateISO: validDate,
+        tags: selectedTags,
+        dateISO: fullDateTimeISO,
         paymentRail: rail,
       });
       onClose();
@@ -120,13 +222,13 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     await addTransaction({
       type: entryType,
       amountMinor,
-      accountId: chosenAcc,
+      accountId: chosenAcc.id,
       toAccountId: entryType === 'transfer' ? toAccountId : undefined,
       categoryId,
       merchant: merchant.trim() || undefined,
       note: note.trim() || undefined,
-      tags,
-      dateISO: validDate,
+      tags: selectedTags,
+      dateISO: fullDateTimeISO,
       paymentRail: rail,
       source: 'manual',
     });
@@ -134,7 +236,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     if (keepOpen) {
       setAmountStr('');
       setMerchant('');
-      setTagsStr('');
+      setSelectedTags([]);
       setNote('');
     } else {
       onClose();
@@ -144,8 +246,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const handleDelete = () => {
     if (!editingTx) return;
     Alert.alert(
-      'Delete Transaction',
-      `Delete ${formatMoney(editingTx.amountMinor)} (${editingTx.merchant ?? editingTx.type}) and reverse its balance impact?`,
+      'Delete Entry',
+      `Delete ${formatMoney(editingTx.amountMinor)} (${editingTx.merchant ?? editingTx.type})?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -160,51 +262,51 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     );
   };
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
-      onRequestClose={onClose}
-    >
-      <SafeAreaView
-        style={[styles.modalContainer, { backgroundColor: palette.bg }]}
-        edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-      >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>
-                {editingTx ? 'Edit Entry' : t.ledger.addEntry}
-              </Text>
-              <Pressable onPress={onClose}>
-                <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 15 }}>
-                  Close
-                </Text>
-              </Pressable>
-            </View>
+  const allDisplayTags = Array.from(new Set([...QUICK_TAGS, ...selectedTags]));
+  const todayISO = shiftDaysISO(0);
 
-            <View style={styles.typeRow}>
+  return (
+    <BottomDrawer visible={visible} onClose={onClose} palette={palette} maxHeight="92%">
+      {/* Header */}
+      <View style={[styles.modalHeader, { borderBottomColor: palette.border }]}>
+        <Pressable
+          onPress={onClose}
+          style={[styles.iconCircle, { backgroundColor: palette.surfaceAlt }]}
+        >
+          <Ionicons name="close" size={20} color={palette.text} />
+        </Pressable>
+        <Text style={[styles.modalTitle, { color: palette.text }]}>
+          {editingTx ? 'Edit Entry' : 'New Entry'}
+        </Text>
+        <Pressable
+          onPress={() => void handleSave(false)}
+          style={[styles.iconCircle, { backgroundColor: palette.primary }]}
+        >
+          <Ionicons name="checkmark" size={20} color={palette.primaryText} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={{ padding: SPACING.lg, paddingBottom: 24 }}
+      >
+            {/* Type Segmented Pills */}
+            <View style={[styles.typeTrack, { backgroundColor: palette.surfaceAlt }]}>
               {(['expense', 'income', 'transfer', 'refund'] as TransactionType[]).map((tp) => {
                 const active = tp === entryType;
                 return (
                   <Pressable
                     key={tp}
-                    onPress={() => setEntryType(tp)}
+                    onPress={() => handleTypeSwitch(tp)}
                     style={[
                       styles.typeBtn,
-                      {
-                        backgroundColor: active ? palette.primary : palette.surface,
-                        borderColor: palette.border,
-                      },
+                      active && { backgroundColor: palette.surface, ...CARD_SHADOW },
                     ]}
                   >
                     <Text
                       style={{
-                        color: active ? palette.primaryText : palette.text,
+                        color: active ? palette.primary : palette.textMuted,
                         fontWeight: '700',
                         fontSize: 12,
                         textTransform: 'capitalize',
@@ -217,239 +319,362 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               })}
             </View>
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.amount}</Text>
-            <TextInput
-              value={amountStr}
-              onChangeText={setAmountStr}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: palette.surface,
-                  color: palette.text,
-                  borderColor: palette.border,
-                  fontSize: 22,
-                  fontWeight: '700',
-                },
-              ]}
-            />
+            {/* Amount + Quick Amount Chips + Title */}
+            <GlassSurface palette={palette} variant="card" style={styles.heroCard}>
+              <View style={styles.amountRow}>
+                <Text style={{ color: palette.textMuted, fontSize: 28, fontWeight: '700' }}>₹</Text>
+                <TextInput
+                  value={amountStr}
+                  onChangeText={setAmountStr}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.amountInput, { color: palette.text }]}
+                  autoFocus={!editingTx}
+                />
+                {amountStr ? (
+                  <Pressable onPress={() => setAmountStr('')}>
+                    <Ionicons name="close-circle" size={20} color={palette.textMuted} />
+                  </Pressable>
+                ) : null}
+              </View>
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>
-              Date (Past or Future · YYYY-MM-DD)
-              {dateISO > new Date().toISOString().slice(0, 10) ? ' · Scheduled Future' : ''}
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-              {[
-                { label: 'Yesterday', offset: -1 },
-                { label: 'Today', offset: 0 },
-                { label: 'Tomorrow', offset: 1 },
-                { label: '+7 Days', offset: 7 },
-                { label: '+1 Month', offset: 30 },
-              ].map((opt) => {
-                const targetIso = shiftDaysISO(opt.offset);
-                const active = dateISO === targetIso;
+              <View style={styles.quickAmtRow}>
+                {QUICK_AMOUNTS.map((amt) => (
+                  <Pressable
+                    key={amt}
+                    onPress={() => addQuickAmount(amt)}
+                    style={[styles.quickAmtChip, { backgroundColor: palette.surfaceAlt }]}
+                  >
+                    <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700' }}>
+                      +₹{amt}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <TextInput
+                value={merchant}
+                onChangeText={setMerchant}
+                placeholder={
+                  entryType === 'income'
+                    ? 'Source (e.g. Salary, Client)'
+                    : 'Paid for / Merchant (optional)'
+                }
+                placeholderTextColor={palette.textMuted}
+                style={[styles.merchantInput, { color: palette.text, borderTopColor: palette.border }]}
+              />
+            </GlassSurface>
+
+            {/* Account */}
+            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.account}</Text>
+            <View style={styles.wrapGrid}>
+              {activeAccounts.map((acc) => {
+                const active = (accountId || activeAccounts[0]?.id) === acc.id;
                 return (
                   <Pressable
-                    key={opt.label}
-                    onPress={() => setDateISO(targetIso)}
+                    key={acc.id}
+                    onPress={() => setAccountId(acc.id)}
                     style={[
                       styles.chip,
                       {
                         backgroundColor: active ? palette.primary : palette.surface,
-                        borderColor: palette.border,
+                        borderColor: active ? palette.primary : palette.border,
                       },
                     ]}
                   >
-                    <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '600', fontSize: 12 }}>
-                      {opt.label}
+                    <Ionicons
+                      name={getAccountIcon(acc.type)}
+                      size={14}
+                      color={active ? palette.primaryText : palette.primary}
+                    />
+                    <Text
+                      style={{
+                        color: active ? palette.primaryText : palette.text,
+                        fontWeight: '600',
+                        fontSize: 12,
+                      }}
+                    >
+                      {acc.name}
                     </Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
-            <TextInput
-              value={dateISO}
-              onChangeText={setDateISO}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border },
-              ]}
-            />
+            </View>
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.merchant}</Text>
-            <TextInput
-              value={merchant}
-              onChangeText={setMerchant}
-              placeholder="e.g. Swiggy, Metro, Salary"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border },
-              ]}
-            />
-
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.account}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {accounts
-                .filter((a) => !a.isArchived)
-                .map((acc) => {
-                  const active = (accountId || accounts[0]?.id) === acc.id;
-                  return (
-                    <Pressable
-                      key={acc.id}
-                      onPress={() => setAccountId(acc.id)}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: active ? palette.primary : palette.surface,
-                          borderColor: palette.border,
-                        },
-                      ]}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {entryType === 'transfer' ? (
+              <>
+                <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.toAccount}</Text>
+                <View style={styles.wrapGrid}>
+                  {activeAccounts.map((acc) => {
+                    const active = toAccountId === acc.id;
+                    return (
+                      <Pressable
+                        key={acc.id}
+                        onPress={() => setToAccountId(acc.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? palette.primary : palette.surface,
+                            borderColor: active ? palette.primary : palette.border,
+                          },
+                        ]}
+                      >
                         <Ionicons
                           name={getAccountIcon(acc.type)}
                           size={14}
                           color={active ? palette.primaryText : palette.primary}
                         />
-                        <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '600' }}>
+                        <Text
+                          style={{
+                            color: active ? palette.primaryText : palette.text,
+                            fontWeight: '600',
+                            fontSize: 12,
+                          }}
+                        >
                           {acc.name}
                         </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-            </ScrollView>
-
-            {entryType === 'transfer' ? (
-              <>
-                <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.toAccount}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                  {accounts
-                    .filter((a) => !a.isArchived)
-                    .map((acc) => {
-                      const active = toAccountId === acc.id;
-                      return (
-                        <Pressable
-                          key={acc.id}
-                          onPress={() => setToAccountId(acc.id)}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: active ? palette.primary : palette.surface,
-                              borderColor: palette.border,
-                            },
-                          ]}
-                        >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Ionicons
-                              name={getAccountIcon(acc.type)}
-                              size={14}
-                              color={active ? palette.primaryText : palette.primary}
-                            />
-                            <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '600' }}>
-                              {acc.name}
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                </ScrollView>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </>
-            ) : null}
-
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.category}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {categories.map((cat) => {
-                const active = categoryId === cat.id;
-                return (
+            ) : (
+              <>
+                {/* Category Grid + Add Category */}
+                <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.category}</Text>
+                <View style={styles.wrapGrid}>
+                  {relevantCategories.map((cat) => {
+                    const active = categoryId === cat.id;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => setCategoryId(cat.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? palette.primary : palette.surface,
+                            borderColor: active ? palette.primary : palette.border,
+                          },
+                        ]}
+                      >
+                        {!cat.isSystem && cat.emoji && cat.emoji !== '🏷️' ? (
+                          <Text style={{ fontSize: 13 }}>{cat.emoji}</Text>
+                        ) : (
+                          <Ionicons
+                            name={getCategoryIcon(cat.id, cat.iconName)}
+                            size={14}
+                            color={active ? palette.primaryText : cat.color}
+                          />
+                        )}
+                        <Text
+                          style={{
+                            color: active ? palette.primaryText : palette.text,
+                            fontWeight: '600',
+                            fontSize: 12,
+                          }}
+                        >
+                          {settings.language === 'hi' ? cat.nameHi : cat.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                   <Pressable
-                    key={cat.id}
-                    onPress={() => setCategoryId(cat.id)}
+                    onPress={() => setNewCatModal(true)}
                     style={[
                       styles.chip,
                       {
-                        backgroundColor: active ? palette.primary : palette.surface,
-                        borderColor: palette.border,
+                        backgroundColor: palette.primarySoft,
+                        borderColor: palette.primary,
                       },
                     ]}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons
-                        name={getCategoryIcon(cat.id)}
-                        size={14}
-                        color={active ? palette.primaryText : cat.color}
-                      />
-                      <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '600' }}>
-                        {settings.language === 'hi' ? cat.nameHi : cat.name}
-                      </Text>
-                    </View>
+                    <Ionicons name="add" size={14} color={palette.primary} />
+                    <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 12 }}>
+                      New Category
+                    </Text>
                   </Pressable>
-                );
-              })}
-            </ScrollView>
+                </View>
+              </>
+            )}
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.rail}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {RAILS.map((r) => {
-                const active = rail === r;
+            {/* Multi-Select Tags + Inline Add Tag */}
+            <Text style={[styles.label, { color: palette.textMuted }]}>Tags</Text>
+            <View style={styles.wrapGrid}>
+              {allDisplayTags.map((tag) => {
+                const selected = selectedTags.includes(tag);
                 return (
                   <Pressable
-                    key={r}
-                    onPress={() => setRail(r)}
+                    key={tag}
+                    onPress={() => toggleTag(tag)}
                     style={[
                       styles.chip,
                       {
-                        backgroundColor: active ? palette.primary : palette.surface,
-                        borderColor: palette.border,
+                        backgroundColor: selected ? palette.primarySoft : palette.surface,
+                        borderColor: selected ? palette.primary : palette.border,
                       },
                     ]}
                   >
+                    {selected ? (
+                      <Ionicons name="checkmark" size={13} color={palette.primary} />
+                    ) : null}
                     <Text
                       style={{
-                        color: active ? palette.primaryText : palette.text,
+                        color: selected ? palette.primary : palette.textMuted,
                         fontWeight: '600',
-                        textTransform: 'uppercase',
+                        fontSize: 12,
                       }}
                     >
-                      {r}
+                      #{tag}
                     </Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
+              <Pressable
+                onPress={() => setShowTagInput((s) => !s)}
+                style={[styles.chip, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}
+              >
+                <Ionicons name="add" size={13} color={palette.text} />
+                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 12 }}>Tag</Text>
+              </Pressable>
+            </View>
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.tags}</Text>
-            <TextInput
-              value={tagsStr}
-              onChangeText={setTagsStr}
-              placeholder="travel, work"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border },
-              ]}
-            />
+            {showTagInput ? (
+              <View style={styles.inlineAddRow}>
+                <TextInput
+                  value={customTagText}
+                  onChangeText={setCustomTagText}
+                  placeholder="New tag name"
+                  placeholderTextColor={palette.textMuted}
+                  onSubmitEditing={addCustomTag}
+                  style={[
+                    styles.subInput,
+                    { flex: 1, marginBottom: 0, color: palette.text, borderColor: palette.border },
+                  ]}
+                />
+                <Pressable
+                  onPress={addCustomTag}
+                  style={[styles.inlineAddBtn, { backgroundColor: palette.primary }]}
+                >
+                  <Text style={{ color: palette.primaryText, fontWeight: '700', fontSize: 12 }}>
+                    Add
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
 
-            <Text style={[styles.label, { color: palette.textMuted }]}>{t.ledger.note}</Text>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              placeholder="Optional note"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border },
-              ]}
-            />
+            {/* Progressive Disclosure: Date, Time & Note */}
+            <Pressable
+              onPress={() => setShowDateAndNote((s) => !s)}
+              style={[styles.moreToggle, { borderColor: palette.border, backgroundColor: palette.surface }]}
+            >
+              <Text style={{ color: palette.textMuted, fontSize: 13, fontWeight: '600' }}>
+                Date, Time & Note ({dateISO === todayISO ? 'Today' : dateISO} · {formatDisplayTime(timeHHMM)})
+              </Text>
+              <Ionicons
+                name={showDateAndNote ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={palette.textMuted}
+              />
+            </Pressable>
 
+            {showDateAndNote ? (
+              <GlassSurface palette={palette} variant="card" style={styles.moreCard}>
+                <View style={styles.wrapGrid}>
+                  {[
+                    { label: 'Yesterday', offset: -1 },
+                    { label: 'Today', offset: 0 },
+                    { label: 'Tomorrow', offset: 1 },
+                    { label: '+7 Days', offset: 7 },
+                  ].map((opt) => {
+                    const iso = shiftDaysISO(opt.offset);
+                    const active = dateISO === iso;
+                    return (
+                      <Pressable
+                        key={opt.label}
+                        onPress={() => setDateISO(iso)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? palette.primary : palette.surfaceAlt,
+                            borderColor: active ? palette.primary : palette.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: active ? palette.primaryText : palette.text,
+                            fontWeight: '600',
+                            fontSize: 12,
+                          }}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <DateTimeField
+                  mode="date"
+                  value={dateISO}
+                  onChange={setDateISO}
+                  palette={palette}
+                  label="Date"
+                />
+                <View style={styles.wrapGrid}>
+                  {[
+                    { label: 'Now', val: new Date().toTimeString().slice(0, 5) },
+                    { label: formatDisplayTime('09:00'), val: '09:00' },
+                    { label: formatDisplayTime('13:00'), val: '13:00' },
+                    { label: formatDisplayTime('19:00'), val: '19:00' },
+                  ].map((opt) => (
+                    <Pressable
+                      key={opt.label}
+                      onPress={() => setTimeHHMM(opt.val)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: timeHHMM === opt.val ? palette.primary : palette.surfaceAlt,
+                          borderColor: timeHHMM === opt.val ? palette.primary : palette.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: timeHHMM === opt.val ? palette.primaryText : palette.text,
+                          fontWeight: '600',
+                          fontSize: 12,
+                        }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <DateTimeField
+                  mode="time"
+                  value={timeHHMM}
+                  onChange={setTimeHHMM}
+                  palette={palette}
+                  label="Time"
+                />
+                <TextInput
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Optional note"
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.subInput,
+                    { color: palette.text, borderColor: palette.border, marginBottom: 0 },
+                  ]}
+                />
+              </GlassSurface>
+            ) : null}
+
+            {/* Primary Save Actions */}
             <View style={styles.saveActions}>
               <Pressable
-                onPress={() => handleSave(false)}
+                onPress={() => void handleSave(false)}
                 style={[styles.primaryBtn, { backgroundColor: palette.primary }]}
               >
                 <Text style={{ color: palette.primaryText, fontWeight: '700', fontSize: 15 }}>
@@ -459,7 +684,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
               {!editingTx ? (
                 <Pressable
-                  onPress={() => handleSave(true)}
+                  onPress={() => void handleSave(true)}
                   style={[styles.secondaryBtn, { borderColor: palette.primary }]}
                 >
                   <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 14 }}>
@@ -478,22 +703,140 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               )}
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
+
+        {/* Add Custom Category Drawer */}
+        <BottomDrawer
+          visible={newCatModal}
+          onClose={() => setNewCatModal(false)}
+          palette={palette}
+          maxHeight="75%"
+        >
+          <View style={{ padding: SPACING.lg }}>
+              <Text style={[styles.modalTitle, { color: palette.text, marginBottom: 12 }]}>
+                New Category
+              </Text>
+              <TextInput
+                value={newCatName}
+                onChangeText={setNewCatName}
+                placeholder="Category name (e.g. Pets, Gym)"
+                placeholderTextColor={palette.textMuted}
+                style={[styles.subInput, { color: palette.text, borderColor: palette.border }]}
+              />
+              <TextInput
+                value={newCatEmoji}
+                onChangeText={setNewCatEmoji}
+                placeholder="Optional emoji (e.g. 🐶, 🏋️, 🍕)"
+                placeholderTextColor={palette.textMuted}
+                style={[styles.subInput, { color: palette.text, borderColor: palette.border }]}
+              />
+              <Text style={[styles.label, { color: palette.textMuted }]}>Or pick an icon</Text>
+              <ScrollView style={{ maxHeight: 160, marginBottom: SPACING.md }}>
+                <View style={styles.wrapGrid}>
+                  {CUSTOM_CATEGORY_ICONS.map((ic) => {
+                    const active = !newCatEmoji.trim() && newCatIcon === ic;
+                    return (
+                      <Pressable
+                        key={ic}
+                        onPress={() => {
+                          setNewCatEmoji('');
+                          setNewCatIcon(ic);
+                        }}
+                        style={[
+                          styles.iconPickBox,
+                          {
+                            backgroundColor: active ? palette.primary : palette.surfaceAlt,
+                            borderColor: active ? palette.primary : palette.border,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={ic}
+                          size={18}
+                          color={active ? palette.primaryText : palette.text}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+              <View style={styles.dialogBtns}>
+                <Pressable onPress={() => setNewCatModal(false)} style={{ padding: 10 }}>
+                  <Text style={{ color: palette.textMuted }}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleCreateCategory()}
+                  style={[styles.inlineAddBtn, { backgroundColor: palette.primary, paddingHorizontal: 18 }]}
+                >
+                  <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Create</Text>
+                </Pressable>
+              </View>
+          </View>
+        </BottomDrawer>
+    </BottomDrawer>
   );
 };
 
 const styles = StyleSheet.create({
   modalContainer: { flex: 1 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.lg },
-  modalTitle: { fontSize: 20, fontWeight: '800' },
-  typeRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
-  typeBtn: { flex: 1, borderWidth: 1, borderRadius: RADII.sm, paddingVertical: 10, alignItems: 'center' },
-  label: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
-  chip: { borderWidth: 1, borderRadius: RADII.pill, paddingHorizontal: 14, paddingVertical: 8, marginRight: SPACING.sm },
-  saveActions: { gap: SPACING.sm, marginTop: SPACING.md, marginBottom: SPACING.xxxl },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '800' },
+  iconCircle: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
+  typeTrack: { flexDirection: 'row', borderRadius: RADII.pill, padding: 3, marginBottom: SPACING.md },
+  typeBtn: { flex: 1, borderRadius: RADII.pill, paddingVertical: 8, alignItems: 'center' },
+  heroCard: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.lg, ...CARD_SHADOW },
+  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  amountInput: { flex: 1, fontSize: 34, fontWeight: '800', paddingVertical: 4 },
+  quickAmtRow: { flexDirection: 'row', gap: 8, marginTop: SPACING.sm, marginBottom: SPACING.md },
+  quickAmtChip: { borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 6 },
+  merchantInput: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: SPACING.md,
+    fontSize: 15,
+  },
+  label: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
+  wrapGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: SPACING.md },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  inlineAddRow: { flexDirection: 'row', gap: 8, marginBottom: SPACING.md, alignItems: 'center' },
+  inlineAddBtn: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 10 },
+  moreToggle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: RADII.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 12,
+    marginBottom: SPACING.md,
+  },
+  moreCard: { borderRadius: RADII.lg, padding: SPACING.md, marginBottom: SPACING.md, ...CARD_SHADOW },
+  subInput: {
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: SPACING.md,
+    fontSize: 13,
+  },
+  saveActions: { gap: SPACING.sm, marginTop: SPACING.xs },
   primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center' },
   secondaryBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', borderWidth: 1.5 },
+  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
+  dialogCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
+  iconPickBox: { width: 40, height: 40, borderRadius: RADII.sm, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  dialogBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
 });

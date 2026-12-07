@@ -2,9 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,13 +10,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney, parseMoneyInput } from '../domain/money';
 import { calculateSplitShares } from '../domain/splits';
 import { Group, GroupExpense, SplitMethod } from '../domain/types';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon, getGroupIcon } from '../theme/icons';
 import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
+import { BottomDrawer } from './BottomDrawer';
+import { DateTimeField } from './DateTimeField';
 import { GlassSurface } from './GlassSurface';
 
 interface GroupExpenseComposerProps {
@@ -245,40 +243,27 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
   const activeTabMeta = SPLIT_TABS.find((t) => t.id === splitMethod) ?? SPLIT_TABS[0];
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
-      onRequestClose={onClose}
-    >
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: palette.bg }]}
-        edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-      >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <BottomDrawer visible={visible} onClose={onClose} palette={palette} maxHeight="92%">
+      {/* Top Bar: X | Title | Check */}
+      <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
+        <Pressable
+          onPress={onClose}
+          style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
         >
-          {/* Top Bar: X | Title | Check */}
-          <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
-            <Pressable
-              onPress={onClose}
-              style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
-            >
-              <Ionicons name="close" size={20} color={palette.text} />
-            </Pressable>
-            <Text style={[styles.topTitle, { color: palette.text }]}>
-              {editingExpense ? 'Edit expense' : 'Add expense'}
-            </Text>
-            <Pressable
-              onPress={handleSave}
-              style={[styles.circleBtn, { backgroundColor: palette.income }]}
-            >
-              <Ionicons name="checkmark" size={20} color="#FFFFFF" />
-            </Pressable>
-          </View>
+          <Ionicons name="close" size={20} color={palette.text} />
+        </Pressable>
+        <Text style={[styles.topTitle, { color: palette.text }]}>
+          {editingExpense ? 'Edit expense' : 'Add expense'}
+        </Text>
+        <Pressable
+          onPress={handleSave}
+          style={[styles.circleBtn, { backgroundColor: palette.income }]}
+        >
+          <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
             {/* Context Pill: With you and [Group] */}
             <View style={styles.contextRow}>
               <Text style={{ color: palette.textMuted, fontSize: 13 }}>With </Text>
@@ -427,19 +412,14 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
               </Text>
             </Pressable>
           </GlassSurface>
-        </KeyboardAvoidingView>
 
-        {/* Nested Modal 1: Split Options Sheet (= | 1.23 | % | ‖) */}
-        <Modal
+        {/* Nested Drawer 1: Split Options Sheet (= | 1.23 | % | ‖) */}
+        <BottomDrawer
           visible={splitSheetOpen}
-          animationType="slide"
-          presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
-          onRequestClose={() => setSplitSheetOpen(false)}
+          onClose={() => setSplitSheetOpen(false)}
+          palette={palette}
+          maxHeight="88%"
         >
-          <SafeAreaView
-            style={[styles.container, { backgroundColor: palette.bg }]}
-            edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-          >
             <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
               <Pressable
                 onPress={() => setSplitSheetOpen(false)}
@@ -573,13 +553,16 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
                   : 'Check selection'}
               </Text>
             </View>
-          </SafeAreaView>
-        </Modal>
+        </BottomDrawer>
 
-        {/* Nested Modal 2: Paid By Picker */}
-        <Modal visible={payerSheetOpen} transparent animationType="fade" onRequestClose={() => setPayerSheetOpen(false)}>
-          <View style={styles.dialogBackdrop}>
-            <View style={[styles.dialogCard, { backgroundColor: palette.surface }]}>
+        {/* Nested Drawer 2: Paid By Picker */}
+        <BottomDrawer
+          visible={payerSheetOpen}
+          onClose={() => setPayerSheetOpen(false)}
+          palette={palette}
+          maxHeight="60%"
+        >
+          <View style={{ padding: SPACING.lg }}>
               <Text style={[styles.topTitle, { color: palette.text, marginBottom: 12 }]}>Who paid?</Text>
               {group.members.map((m) => (
                 <Pressable
@@ -598,14 +581,17 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
                   ) : null}
                 </Pressable>
               ))}
-            </View>
           </View>
-        </Modal>
+        </BottomDrawer>
 
-        {/* Nested Modal 3: Date Picker (Past & Future) */}
-        <Modal visible={dateSheetOpen} transparent animationType="fade" onRequestClose={() => setDateSheetOpen(false)}>
-          <View style={styles.dialogBackdrop}>
-            <View style={[styles.dialogCard, { backgroundColor: palette.surface }]}>
+        {/* Nested Drawer 3: Date Picker (Past & Future) */}
+        <BottomDrawer
+          visible={dateSheetOpen}
+          onClose={() => setDateSheetOpen(false)}
+          palette={palette}
+          maxHeight="55%"
+        >
+          <View style={{ padding: SPACING.lg }}>
               <Text style={[styles.topTitle, { color: palette.text, marginBottom: 12 }]}>
                 Expense Date
               </Text>
@@ -640,12 +626,12 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
                   </Pressable>
                 ))}
               </View>
-              <TextInput
+              <DateTimeField
+                mode="date"
                 value={dateISO}
-                onChangeText={setDateISO}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={palette.textMuted}
-                style={[styles.dateInput, { color: palette.text, borderColor: palette.border }]}
+                onChange={setDateISO}
+                palette={palette}
+                label="Expense Date"
               />
               <Pressable
                 onPress={() => setDateSheetOpen(false)}
@@ -653,11 +639,9 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
               >
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Done</Text>
               </Pressable>
-            </View>
           </View>
-        </Modal>
-      </SafeAreaView>
-    </Modal>
+        </BottomDrawer>
+    </BottomDrawer>
   );
 };
 

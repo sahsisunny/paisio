@@ -12,13 +12,22 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
   const { settings } = useAppStore();
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+
   const [unlocked, setUnlocked] = useState(!settings.appLockEnabled);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [pinConfigured, setPinConfigured] = useState(false);
   const [biometricLabel, setBiometricLabel] = useState<string>(t.lock.unlockBiometric);
   const [biometricIcon, setBiometricIcon] = useState<'scan' | 'finger-print' | 'lock-closed'>('finger-print');
+
   const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus) || 'active');
+  const unlockedRef = useRef<boolean>(!settings.appLockEnabled);
+  const isAuthenticatingRef = useRef<boolean>(false);
+  const lastAuthTimestampRef = useRef<number>(0);
+
+  useEffect(() => {
+    unlockedRef.current = unlocked;
+  }, [unlocked]);
 
   useEffect(() => {
     void (async () => {
@@ -35,51 +44,63 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [settings.appLockEnabled, t.lock.unlockBiometric]);
 
   const tryBiometric = useCallback(async () => {
+    if (isAuthenticatingRef.current || unlockedRef.current) return;
+    if (Date.now() - lastAuthTimestampRef.current < 1500) return;
+
+    isAuthenticatingRef.current = true;
     try {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
       const enrolled = await LocalAuthentication.isEnrolledAsync();
       if (!hasHardware || !enrolled) return;
+
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: t.lock.title,
         fallbackLabel: pinConfigured ? t.lock.enterPin : 'Use Passcode',
         disableDeviceFallback: false,
       });
+
       if (result.success) {
+        lastAuthTimestampRef.current = Date.now();
+        unlockedRef.current = true;
         setUnlocked(true);
         setError('');
       }
     } catch {
-      // Fallback to PIN / retry
+      // Fallback to PIN / manual retry button
+    } finally {
+      isAuthenticatingRef.current = false;
     }
   }, [pinConfigured, t.lock.enterPin, t.lock.title]);
 
+  // Initial lock prompt on cold start when appLockEnabled is true
   useEffect(() => {
     if (!settings.appLockEnabled) {
+      unlockedRef.current = true;
       setUnlocked(true);
       return;
     }
-    if (!unlocked) {
+    if (!unlockedRef.current) {
       void tryBiometric();
     }
-  }, [settings.appLockEnabled]);
+  }, [settings.appLockEnabled, tryBiometric]);
 
+  // Re-lock ONLY when app genuinely goes to 'background' (ignore 'inactive' from Face ID sheet)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (
-        settings.appLockEnabled &&
-        appStateRef.current === 'active' &&
-        nextState === 'background'
-      ) {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+
+      if (!settings.appLockEnabled) return;
+
+      if (nextState === 'background' && !isAuthenticatingRef.current) {
+        unlockedRef.current = false;
         setUnlocked(false);
+        return;
       }
-      if (
-        settings.appLockEnabled &&
-        appStateRef.current.match(/inactive|background/) &&
-        nextState === 'active'
-      ) {
+
+      if (prevState === 'background' && nextState === 'active' && !unlockedRef.current) {
         void tryBiometric();
       }
-      appStateRef.current = nextState;
     });
     return () => sub.remove();
   }, [settings.appLockEnabled, tryBiometric]);
@@ -91,6 +112,7 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
   const handlePinSubmit = async () => {
     const ok = await verifyPin(pin);
     if (ok) {
+      unlockedRef.current = true;
       setUnlocked(true);
       setError('');
       setPin('');
@@ -169,4 +191,3 @@ const styles = StyleSheet.create({
   bioBtn: { marginTop: 18, padding: 8 },
   bioText: { fontSize: 14, fontWeight: '600' },
 });
-

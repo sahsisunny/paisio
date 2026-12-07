@@ -2,9 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -13,7 +10,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomDrawer } from '../components/BottomDrawer';
 import {
   buildPoliteReminderMessage,
   computeEmiMinor,
@@ -51,6 +49,7 @@ export const LoansScreen: React.FC = () => {
 
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+  const insets = useSafeAreaInsets();
 
   const [subTab, setSubTab] = useState<LoanSubTab>('borrowed');
   const [newLoanModal, setNewLoanModal] = useState(false);
@@ -184,7 +183,10 @@ export const LoansScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: palette.bg }]} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: palette.bg }]}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
+    >
       {/* Sub-tabs */}
       <View style={styles.subTabRow}>
         {(['borrowed', 'lent', 'cards'] as LoanSubTab[]).map((tab) => {
@@ -390,18 +392,14 @@ export const LoansScreen: React.FC = () => {
         })
       )}
 
-      {/* Amortization Schedule Modal */}
-      <Modal
+      {/* Amortization Schedule Drawer */}
+      <BottomDrawer
         visible={Boolean(scheduleLoan)}
-        animationType="slide"
-        presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
-        onRequestClose={() => setScheduleLoan(null)}
+        onClose={() => setScheduleLoan(null)}
+        palette={palette}
+        maxHeight="88%"
       >
-        <SafeAreaView
-          style={[styles.container, { backgroundColor: palette.bg }]}
-          edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-        >
-          <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
+        <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
           <View style={styles.modalHeader}>
             <Text style={[styles.modalTitle, { color: palette.text }]}>
               {scheduleLoan?.name} — {t.loans.schedule}
@@ -447,14 +445,17 @@ export const LoansScreen: React.FC = () => {
               </View>
             </View>
           ))}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        </ScrollView>
+      </BottomDrawer>
 
-      {/* Prepayment Simulator Modal */}
-      <Modal visible={Boolean(prepayLoan)} animationType="slide" transparent onRequestClose={() => setPrepayLoan(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+      {/* Prepayment Simulator Drawer */}
+      <BottomDrawer
+        visible={Boolean(prepayLoan)}
+        onClose={() => setPrepayLoan(null)}
+        palette={palette}
+        maxHeight="65%"
+      >
+        <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.modalTitle, { color: palette.text }]}>{t.loans.simulateTitle}</Text>
             <Text style={{ color: palette.textMuted, fontSize: 12, marginBottom: 6 }}>
               {t.loans.extraPayment}
@@ -483,28 +484,21 @@ export const LoansScreen: React.FC = () => {
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>{t.loans.applyPrepay}</Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </BottomDrawer>
 
-      {/* New Loan Modal */}
-      <Modal
+      {/* New Loan Drawer */}
+      <BottomDrawer
         visible={newLoanModal}
-        animationType="slide"
-        presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
-        onRequestClose={() => setNewLoanModal(false)}
+        onClose={() => setNewLoanModal(false)}
+        palette={palette}
+        maxHeight="88%"
       >
-        <SafeAreaView
-          style={[styles.container, { backgroundColor: palette.bg }]}
-          edges={Platform.OS === 'ios' ? ['bottom'] : ['top', 'bottom']}
-        >
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          >
-            <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
+        <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>{t.loans.newLoan}</Text>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>
+              {editingLoan ? 'Edit Loan' : t.loans.newLoan}
+            </Text>
             <Pressable onPress={() => setNewLoanModal(false)}>
               <Text style={{ color: palette.primary, fontWeight: '700' }}>Close</Text>
             </Pressable>
@@ -583,13 +577,11 @@ export const LoansScreen: React.FC = () => {
             style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 14 }]}
           >
             <Text style={{ color: palette.primaryText, fontWeight: '700', fontSize: 15 }}>
-              Create Loan & Generate Schedule
+              {editingLoan ? 'Save Changes' : 'Create Loan & Generate Schedule'}
             </Text>
           </Pressable>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      </Modal>
+        </ScrollView>
+      </BottomDrawer>
     </ScrollView>
   );
 };
