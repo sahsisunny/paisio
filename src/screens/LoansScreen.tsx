@@ -637,6 +637,21 @@ export const LoansScreen: React.FC = () => {
             style={{ marginBottom: SPACING.md }}
           />
 
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Interest Calculation Method
+          </Text>
+          <AnimatedSegmentedControl<InterestMethod>
+            options={[
+              { value: 'reducing', label: 'Reducing' },
+              { value: 'flat', label: 'Flat' },
+              { value: 'zero', label: 'Zero' },
+            ]}
+            value={method}
+            onChange={setMethod}
+            palette={palette}
+            style={{ marginBottom: SPACING.md }}
+          />
+
           <Pressable
             onPress={handleCreateLoan}
             style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 4 }]}
