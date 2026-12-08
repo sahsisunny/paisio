@@ -7,6 +7,9 @@ import { AppLockGate } from '../components/AppLockGate';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { AppProvider, useAppStore } from '../store/AppContext';
 import { useThemePalette } from '../theme/tokens';
+import { registerPaisioAndroidWidgets } from '../widgets/widgetTaskHandler';
+
+registerPaisioAndroidWidgets();
 
 const RootGate: React.FC = () => {
   const { isLoading, settings } = useAppStore();

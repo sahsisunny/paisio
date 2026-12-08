@@ -53,7 +53,33 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "PaisioSummary",
+              "label": "Paisio Net Worth & Summary",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "description": "Live Net Worth, Monthly Spend, Income & Groups balance with + Add shortcut.",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "PaisioQuickActions",
+              "label": "Paisio Quick Actions",
+              "minWidth": "250dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "description": "1-tap shortcuts to Expense, Groups, Loans & Insights."
+            }
+          ]
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

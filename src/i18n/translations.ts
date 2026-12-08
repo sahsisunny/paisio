@@ -22,10 +22,10 @@ export const TRANSLATIONS = {
     },
     onboarding: {
       welcome: 'Welcome to Paisio',
-      subtitle: 'One private, offline-first place for your expenses, group splits, and loans. No account or internet required.',
-      bullet1: 'One unified ledger — EMI principal and settlements never inflate spending',
-      bullet2: 'Works 100% offline with encrypted local & shareable backups',
-      bullet3: 'Open CSV & JSON export so your data is never held hostage',
+      subtitle: 'Expenses, splits & loans — privately on your device.',
+      bullet1: 'Unified Ledger',
+      bullet2: 'Offline Backups',
+      bullet3: 'Open Export',
       getStarted: 'Get Started',
     },
     home: {
@@ -152,10 +152,10 @@ export const TRANSLATIONS = {
     },
     onboarding: {
       welcome: 'पैसियो में आपका स्वागत है',
-      subtitle: 'आपके खर्च, समूह विभाजन और ऋण के लिए एक निजी, ऑफ़लाइन स्थान। किसी खाते या इंटरनेट की आवश्यकता नहीं।',
-      bullet1: 'एक एकीकृत खाता — ईएमआई मूलधन और निपटान कभी खर्च में नहीं जुड़ते',
-      bullet2: 'एन्क्रिप्टेड स्थानीय बैकअप के साथ 100% ऑफ़लाइन काम करता है',
-      bullet3: 'खुला CSV और JSON निर्यात ताकि आपका डेटा हमेशा आपके पास रहे',
+      subtitle: 'खर्च, समूह विभाजन और ऋण — पूरी तरह निजी और ऑफ़लाइन।',
+      bullet1: 'एकीकृत खाता',
+      bullet2: 'ऑफ़लाइन बैकअप',
+      bullet3: 'खुला निर्यात',
       getStarted: 'शुरू करें',
     },
     home: {

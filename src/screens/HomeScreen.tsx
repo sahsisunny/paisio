@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,10 +7,16 @@ import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
-import { computeNetWorth } from '../domain/insights';
+import {
+  computeCashFlow,
+  computeCategoryBreakdown,
+  computeNetWorth,
+  getPeriodDateRange,
+} from '../domain/insights';
 import { formatMoney } from '../domain/money';
 import { convertMinorCurrency } from '../domain/p2Features';
-import { LoanInstallment, Transaction } from '../domain/types';
+import { computeGroupBalances } from '../domain/splits';
+import { LoanInstallment, Transaction, TransactionType } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
@@ -23,6 +30,9 @@ export const HomeScreen: React.FC = () => {
     transactions,
     loans,
     loanInstallments,
+    groups,
+    groupExpenses,
+    groupSettlements,
     recurringItems,
     markInstallmentPaid,
     postRecurringItem,
@@ -32,6 +42,7 @@ export const HomeScreen: React.FC = () => {
   const t = useT(settings.language);
   const insets = useSafeAreaInsets();
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [composerType, setComposerType] = useState<TransactionType>('expense');
   const [composerOpen, setComposerOpen] = useState(false);
 
   const installmentsByLoan = useMemo(() => {
@@ -49,6 +60,42 @@ export const HomeScreen: React.FC = () => {
   );
 
   const today = new Date().toISOString().slice(0, 10);
+  const { startISO, endISO } = useMemo(() => getPeriodDateRange('monthly'), []);
+
+  const monthCashFlow = useMemo(
+    () => computeCashFlow(transactions, startISO, endISO),
+    [transactions, startISO, endISO]
+  );
+
+  const topCategory = useMemo(
+    () =>
+      computeCategoryBreakdown(
+        transactions,
+        categories,
+        groups,
+        groupExpenses,
+        startISO,
+        endISO,
+        settings.groupAnalyticsMode
+      )[0],
+    [transactions, categories, groups, groupExpenses, startISO, endISO, settings.groupAnalyticsMode]
+  );
+
+  const groupWidgetSummary = useMemo(() => {
+    const activeGroups = groups.filter((g) => !g.isDeleted);
+    let netMinor = 0;
+    for (const g of activeGroups) {
+      const bals = computeGroupBalances(g, groupExpenses, groupSettlements);
+      const self = bals.find((b) => b.isSelf);
+      if (self) netMinor += self.netBalanceMinor;
+    }
+    return { count: activeGroups.length, netMinor };
+  }, [groups, groupExpenses, groupSettlements]);
+
+  const activeLoansCount = useMemo(
+    () => loans.filter((l) => !l.isDeleted && l.status === 'active').length,
+    [loans]
+  );
   const dueSoonInsts = useMemo(() => {
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     return loanInstallments
@@ -143,6 +190,185 @@ export const HomeScreen: React.FC = () => {
 
       {/* Quick-Add Bar */}
       <QuickAddBar />
+
+      {/* Quick Actions Strip */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickStrip}
+      >
+        {[
+          {
+            label: 'Add Expense',
+            icon: 'remove-circle-outline' as const,
+            color: palette.expense,
+            bg: palette.expenseSoft,
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('expense');
+              setComposerOpen(true);
+            },
+          },
+          {
+            label: 'Add Income',
+            icon: 'add-circle-outline' as const,
+            color: palette.income,
+            bg: palette.incomeSoft,
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('income');
+              setComposerOpen(true);
+            },
+          },
+          {
+            label: 'Split Bill',
+            icon: 'people-outline' as const,
+            color: palette.primary,
+            bg: palette.primarySoft,
+            onPress: () => router.push('/(tabs)/groups'),
+          },
+          {
+            label: 'Loans & EMI',
+            icon: 'card-outline' as const,
+            color: '#7C3AED',
+            bg: palette.surfaceAlt,
+            onPress: () => router.push('/(tabs)/loans'),
+          },
+          {
+            label: 'Analytics',
+            icon: 'pie-chart-outline' as const,
+            color: '#2563EB',
+            bg: palette.surfaceAlt,
+            onPress: () => router.push('/(tabs)/insights'),
+          },
+        ].map((act) => (
+          <Pressable
+            key={act.label}
+            onPress={act.onPress}
+            style={[
+              styles.quickActionPill,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}
+          >
+            <View style={[styles.quickActionIcon, { backgroundColor: act.bg }]}>
+              <Ionicons name={act.icon} size={14} color={act.color} />
+            </View>
+            <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700' }}>{act.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {/* Modern 2x2 Bento Widgets Grid */}
+      <View style={styles.widgetGrid}>
+        {/* Expenses & Cash Flow Widget */}
+        <Pressable onPress={() => router.push('/(tabs)/ledger')} style={styles.widgetCell}>
+          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
+            <View style={styles.widgetTop}>
+              <View style={[styles.widgetBadge, { backgroundColor: palette.expenseSoft }]}>
+                <Ionicons name="receipt-outline" size={15} color={palette.expense} />
+              </View>
+              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>This Month</Text>
+            </View>
+            <Text style={[styles.widgetValue, { color: palette.expense }]} numberOfLines={1}>
+              {mask(monthCashFlow.spendingMinor)}
+            </Text>
+            <View style={[styles.miniBarTrack, { backgroundColor: palette.surfaceAlt }]}>
+              <View
+                style={[
+                  styles.miniBarFill,
+                  {
+                    backgroundColor: palette.expense,
+                    width: `${Math.min(
+                      100,
+                      monthCashFlow.incomeMinor > 0
+                        ? Math.round((monthCashFlow.spendingMinor / monthCashFlow.incomeMinor) * 100)
+                        : monthCashFlow.spendingMinor > 0
+                        ? 100
+                        : 0
+                    )}%`,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
+              In: {mask(monthCashFlow.incomeMinor)}
+            </Text>
+          </GlassSurface>
+        </Pressable>
+
+        {/* Groups Balance Widget */}
+        <Pressable onPress={() => router.push('/(tabs)/groups')} style={styles.widgetCell}>
+          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
+            <View style={styles.widgetTop}>
+              <View style={[styles.widgetBadge, { backgroundColor: palette.primarySoft }]}>
+                <Ionicons name="people-outline" size={15} color={palette.primary} />
+              </View>
+              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Groups</Text>
+            </View>
+            <Text
+              style={[
+                styles.widgetValue,
+                {
+                  color:
+                    groupWidgetSummary.netMinor > 0
+                      ? palette.income
+                      : groupWidgetSummary.netMinor < 0
+                      ? palette.expense
+                      : palette.text,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {groupWidgetSummary.netMinor === 0
+                ? 'Settled'
+                : `${groupWidgetSummary.netMinor > 0 ? '+' : '-'}${mask(
+                    Math.abs(groupWidgetSummary.netMinor)
+                  )}`}
+            </Text>
+            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
+              {groupWidgetSummary.count} active group{groupWidgetSummary.count === 1 ? '' : 's'}
+            </Text>
+          </GlassSurface>
+        </Pressable>
+
+        {/* Analytics Widget */}
+        <Pressable onPress={() => router.push('/(tabs)/insights')} style={styles.widgetCell}>
+          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
+            <View style={styles.widgetTop}>
+              <View style={[styles.widgetBadge, { backgroundColor: palette.incomeSoft }]}>
+                <Ionicons name="pie-chart-outline" size={15} color={palette.income} />
+              </View>
+              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Analytics</Text>
+            </View>
+            <Text style={[styles.widgetValue, { color: palette.text }]} numberOfLines={1}>
+              {topCategory ? mask(topCategory.amountMinor) : '₹0'}
+            </Text>
+            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
+              {topCategory ? `Top: ${topCategory.categoryName}` : 'No spending yet'}
+            </Text>
+          </GlassSurface>
+        </Pressable>
+
+        {/* Loans & EMIs Widget */}
+        <Pressable onPress={() => router.push('/(tabs)/loans')} style={styles.widgetCell}>
+          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
+            <View style={styles.widgetTop}>
+              <View style={[styles.widgetBadge, { backgroundColor: palette.warningSoft }]}>
+                <Ionicons name="card-outline" size={15} color={palette.warning} />
+              </View>
+              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Loans & EMI</Text>
+            </View>
+            <Text style={[styles.widgetValue, { color: palette.text }]} numberOfLines={1}>
+              {activeLoansCount} Active
+            </Text>
+            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
+              {dueSoonInsts.length > 0
+                ? `${dueSoonInsts.length} due this week`
+                : 'No EMIs due soon'}
+            </Text>
+          </GlassSurface>
+        </Pressable>
+      </View>
 
       {/* Due Soon: EMIs & Recurring */}
       <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 8, marginBottom: 8 }]}>
@@ -252,6 +478,7 @@ export const HomeScreen: React.FC = () => {
       <TransactionFormModal
         visible={composerOpen}
         editingTx={editingTx}
+        initialType={composerType}
         onClose={() => {
           setComposerOpen(false);
           setEditingTx(null);
@@ -307,5 +534,79 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm, marginTop: SPACING.md },
+  quickStrip: {
+    gap: 8,
+    paddingBottom: SPACING.sm,
+    marginBottom: 4,
+  },
+  quickActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  quickActionIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  widgetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  widgetCell: {
+    width: '48.5%',
+  },
+  widgetCard: {
+    borderRadius: RADII.lg,
+    padding: SPACING.md,
+    minHeight: 108,
+    justifyContent: 'space-between',
+    ...CARD_SHADOW,
+  },
+  widgetTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  widgetBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  widgetLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  widgetValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  widgetSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  miniBarTrack: {
+    height: 5,
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginTop: 6,
+  },
+  miniBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
 });
 

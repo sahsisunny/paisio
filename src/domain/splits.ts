@@ -216,6 +216,58 @@ export function simplifyGroupDebts(balances: MemberBalance[]): SimplifiedDebt[] 
 }
 
 /**
+ * Computes direct person-to-person pairwise debts (when "Simplify group debts" is OFF).
+ */
+export function computePairwiseGroupDebts(
+  group: Group,
+  expenses: GroupExpense[],
+  settlements: GroupSettlement[]
+): SimplifiedDebt[] {
+  const nameById = new Map(group.members.map((m) => [m.id, m.name]));
+  const pairNet = new Map<string, number>();
+
+  const addFlow = (fromId: string, toId: string, amount: number) => {
+    if (fromId === toId || amount === 0) return;
+    const [a, b] = fromId < toId ? [fromId, toId] : [toId, fromId];
+    const sign = fromId < toId ? 1 : -1;
+    const key = `${a}|${b}`;
+    pairNet.set(key, (pairNet.get(key) ?? 0) + sign * amount);
+  };
+
+  for (const exp of expenses) {
+    if (exp.isDeleted || exp.groupId !== group.id) continue;
+    for (const sh of exp.shares) {
+      if (sh.memberId !== exp.paidByMemberId && sh.shareMinor > 0) {
+        addFlow(sh.memberId, exp.paidByMemberId, sh.shareMinor);
+      }
+    }
+  }
+
+  for (const stl of settlements) {
+    if (stl.isDeleted || stl.groupId !== group.id) continue;
+    // stl.fromMemberId paid stl.toMemberId, reducing debt from->to
+    addFlow(stl.fromMemberId, stl.toMemberId, -stl.amountMinor);
+  }
+
+  const debts: SimplifiedDebt[] = [];
+  for (const [key, net] of pairNet.entries()) {
+    if (net === 0) continue;
+    const [a, b] = key.split('|');
+    const fromMemberId = net > 0 ? a : b;
+    const toMemberId = net > 0 ? b : a;
+    debts.push({
+      fromMemberId,
+      fromMemberName: nameById.get(fromMemberId) ?? 'Member',
+      toMemberId,
+      toMemberName: nameById.get(toMemberId) ?? 'Member',
+      amountMinor: Math.abs(net),
+    });
+  }
+
+  return debts.sort((x, y) => y.amountMinor - x.amountMinor);
+}
+
+/**
  * PRD Decision #4: "My share" is the default personal-spending view; "Cash paid" is secondary.
  */
 export function computeSelfGroupSpendMetrics(

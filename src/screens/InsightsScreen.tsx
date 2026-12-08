@@ -73,6 +73,7 @@ export const InsightsScreen: React.FC = () => {
     deleteBudget,
     buildBackupPayload,
     restoreBackupPayload,
+    resetAppData,
     importTransactionsBatch,
   } = useAppStore();
 
@@ -230,6 +231,51 @@ export const InsightsScreen: React.FC = () => {
       JSON.stringify(payload, null, 2)
     );
     await updateSettings({ lastBackupAt: new Date().toISOString() });
+  };
+
+  const performBackupAndReset = async () => {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `paisio-pre-reset-backup-${timestamp}.json`;
+    const backupDir = FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? '';
+    const uri = `${backupDir}${filename}`;
+    try {
+      const payload = buildBackupPayload(true);
+      await FileSystem.writeAsStringAsync(uri, JSON.stringify(payload, null, 2), { encoding: 'utf8' });
+    } catch {
+      Alert.alert(
+        'Backup Failed',
+        'Could not generate automatic backup. App reset was cancelled to protect your data.'
+      );
+      return;
+    }
+
+    try {
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/json',
+          dialogTitle: 'Save Pre-Reset Backup',
+        });
+      }
+    } catch {
+      // Backup file is already saved locally at `uri` even if sharing was dismissed/unavailable.
+    }
+
+    await resetAppData();
+  };
+
+  const handleResetApp = () => {
+    Alert.alert(
+      'Reset App Data?',
+      'A JSON backup of your current data will be automatically generated before all local accounts, transactions, groups, loans, and settings are erased.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Backup & Reset',
+          style: 'destructive',
+          onPress: () => void performBackupAndReset(),
+        },
+      ]
+    );
   };
 
   const handleExportCsv = async () => {
@@ -841,6 +887,12 @@ export const InsightsScreen: React.FC = () => {
                 bg: '#2563EB',
                 label: t.insights.exportJson,
                 onPress: handleExportJson,
+              },
+              {
+                icon: 'trash-outline' as const,
+                bg: '#DC2626',
+                label: 'Reset App & Clear Data',
+                onPress: handleResetApp,
               },
             ].map((row, idx, arr) => (
               <Pressable

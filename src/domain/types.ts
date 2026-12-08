@@ -102,6 +102,7 @@ export interface Group extends SyncMetadata {
   emoji: string;
   category: GroupCategory;
   defaultSplitMethod: SplitMethod;
+  simplifyDebts?: boolean;
   members: GroupMember[];
 }
 

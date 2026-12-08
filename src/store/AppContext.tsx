@@ -22,6 +22,7 @@ import {
 } from '../domain/p2Features';
 import {
   Account,
+  AccountType,
   Budget,
   CategorizationRule,
   Category,
@@ -49,6 +50,7 @@ import {
   upsertEntity,
 } from '../storage/database';
 import { getOrCreateDedupeSecret, setDedupeSecret } from '../storage/secure';
+import { refreshPaisioAndroidWidgets } from '../widgets/widgetTaskHandler';
 
 export interface AppSettingsState {
   language: Language;
@@ -59,6 +61,15 @@ export interface AppSettingsState {
   lastBackupAt: string | null;
   onboardingCompleted: boolean;
   displayCurrency: CurrencyCode;
+  userName?: string;
+}
+
+export interface OnboardingSetupInput {
+  userName?: string;
+  accountName?: string;
+  accountType?: AccountType;
+  openingBalanceMinor?: number;
+  currency?: CurrencyCode;
 }
 
 interface AppContextValue {
@@ -79,7 +90,7 @@ interface AppContextValue {
   assets: ManualAsset[];
   rules: CategorizationRule[];
 
-  completeOnboarding: () => Promise<void>;
+  completeOnboarding: (setup?: OnboardingSetupInput) => Promise<void>;
   updateSettings: (patch: Partial<AppSettingsState>) => Promise<void>;
 
   addAccount: (input: Omit<Account, keyof ReturnType<typeof createSyncMetadata>>) => Promise<Account>;
@@ -165,6 +176,7 @@ interface AppContextValue {
 
   buildBackupPayload: (includeAttachments: boolean) => PaisioBackupPayload;
   restoreBackupPayload: (payload: PaisioBackupPayload) => Promise<void>;
+  resetAppData: () => Promise<void>;
   importTransactionsBatch: (txs: Transaction[]) => Promise<number>;
 
   // P1-P3 actions
@@ -176,7 +188,11 @@ interface AppContextValue {
   addRule: (input: { name: string; matchPattern: string; assignCategoryId: string; assignTags: string[] }) => Promise<void>;
   toggleRule: (ruleId: string) => Promise<void>;
   deleteRule: (ruleId: string) => Promise<void>;
-  importSplitwiseGroup: (csvText: string, groupName: string) => Promise<number>;
+  importSplitwiseGroup: (
+    csvText: string,
+    groupName: string,
+    selfMemberId?: string
+  ) => Promise<number>;
   exportSyncDelta: () => SyncDeltaBundle;
   mergeSyncDelta: (bundle: SyncDeltaBundle) => Promise<void>;
 }
@@ -249,6 +265,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  useEffect(() => {
+    if (isLoading) return;
+    void refreshPaisioAndroidWidgets();
+  }, [
+    isLoading,
+    accounts,
+    transactions,
+    groups,
+    groupExpenses,
+    groupSettlements,
+    loans,
+    settings.hideBalances,
+    settings.displayCurrency,
+  ]);
+
   const updateSettings = useCallback(async (patch: Partial<AppSettingsState>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -257,47 +288,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  const completeOnboarding = useCallback(async () => {
-    const starterAccounts: Account[] = [
-      {
-        ...createSyncMetadata('acc'),
-        name: 'Bank Account',
-        type: 'bank',
-        balanceMinor: 0,
-        currency: 'INR',
-        emoji: '🏦',
-        color: '#0F766E',
-        isArchived: false,
-      },
-      {
-        ...createSyncMetadata('acc'),
-        name: 'Cash Wallet',
-        type: 'cash',
-        balanceMinor: 0,
-        currency: 'INR',
-        emoji: '💵',
-        color: '#16A34A',
-        isArchived: false,
-      },
-      {
-        ...createSyncMetadata('acc'),
-        name: 'UPI Wallet',
-        type: 'upi_wallet',
-        balanceMinor: 0,
-        currency: 'INR',
-        emoji: '📱',
-        color: '#2563EB',
-        isArchived: false,
-      },
-    ];
+  const completeOnboarding = useCallback(
+    async (setup?: OnboardingSetupInput) => {
+      const currency: CurrencyCode = setup?.currency ?? 'INR';
+      const accType: AccountType = setup?.accountType ?? 'bank';
+      const accName = setup?.accountName?.trim() || 'Bank Account';
+      const openingBal = setup?.openingBalanceMinor ?? 0;
 
-    await replaceCollection('accounts', starterAccounts);
-    await replaceCollection('categories', DEFAULT_CATEGORIES);
-    setAccounts(starterAccounts);
-    setCategories(DEFAULT_CATEGORIES);
+      const starterAccounts: Account[] = [
+        {
+          ...createSyncMetadata('acc'),
+          name: accName,
+          type: accType,
+          balanceMinor: openingBal,
+          creditLimitMinor: accType === 'credit_card' ? 10000000 : undefined,
+          dueDay: accType === 'credit_card' ? 5 : undefined,
+          currency,
+          emoji: accType === 'credit_card' ? '💳' : accType === 'cash' ? '💵' : accType === 'upi_wallet' ? '📱' : '🏦',
+          color: '#0F766E',
+          isArchived: false,
+        },
+      ];
 
-    await updateSettings({ onboardingCompleted: true });
-  }, [updateSettings]);
+      if (accType !== 'cash') {
+        starterAccounts.push({
+          ...createSyncMetadata('acc'),
+          name: 'Cash Wallet',
+          type: 'cash',
+          balanceMinor: 0,
+          currency,
+          emoji: '💵',
+          color: '#16A34A',
+          isArchived: false,
+        });
+      }
+
+      await replaceCollection('accounts', starterAccounts);
+      await replaceCollection('categories', DEFAULT_CATEGORIES);
+      setAccounts(starterAccounts);
+      setCategories(DEFAULT_CATEGORIES);
+
+      await updateSettings({
+        onboardingCompleted: true,
+        displayCurrency: currency,
+        ...(setup?.userName?.trim() ? { userName: setup.userName.trim() } : {}),
+      });
+    },
+    [updateSettings]
+  );
 
   const addAccount = useCallback(
     async (input: Omit<Account, keyof ReturnType<typeof createSyncMetadata>>) => {
@@ -896,6 +934,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await updateSettings({ onboardingCompleted: true });
   }, [updateSettings]);
 
+  const resetAppData = useCallback(async () => {
+    await replaceCollection('accounts', []);
+    await replaceCollection('categories', DEFAULT_CATEGORIES);
+    await replaceCollection('transactions', []);
+    await replaceCollection('groups', []);
+    await replaceCollection('groupExpenses', []);
+    await replaceCollection('groupSettlements', []);
+    await replaceCollection('loans', []);
+    await replaceCollection('loanInstallments', []);
+    await replaceCollection('budgets', []);
+    await replaceCollection('recurringItems', []);
+    await replaceCollection('goals', []);
+    await replaceCollection('assets', []);
+    await replaceCollection('rules', []);
+    await setSetting('app_settings', JSON.stringify(DEFAULT_SETTINGS));
+
+    setAccounts([]);
+    setCategories(DEFAULT_CATEGORIES);
+    setTransactions([]);
+    setGroups([]);
+    setGroupExpenses([]);
+    setGroupSettlements([]);
+    setLoans([]);
+    setLoanInstallments([]);
+    setBudgets([]);
+    setRecurringItems([]);
+    setGoals([]);
+    setAssets([]);
+    setRules([]);
+    setSettings(DEFAULT_SETTINGS);
+  }, []);
+
   const importTransactionsBatch = useCallback(
     async (txs: Transaction[]) => {
       let added = 0;
@@ -997,16 +1067,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [rules]
   );
 
-  const importSplitwiseGroup = useCallback(async (csvText: string, groupName: string) => {
-    const { group, expenses } = parseSplitwiseCsv(csvText, groupName);
-    await upsertEntity('groups', group);
-    for (const exp of expenses) {
-      await upsertEntity('groupExpenses', exp);
-    }
-    setGroups((prev) => [group, ...prev]);
-    setGroupExpenses((prev) => [...expenses, ...prev]);
-    return expenses.length;
-  }, []);
+  const importSplitwiseGroup = useCallback(
+    async (csvText: string, groupName: string, selfMemberId?: string) => {
+      const { group, expenses, settlements } = parseSplitwiseCsv(csvText, groupName);
+      const finalGroup: Group = selfMemberId
+        ? {
+            ...group,
+            members: group.members.map((m) => ({
+              ...m,
+              isSelf: m.id === selfMemberId,
+            })),
+          }
+        : group;
+      await upsertEntity('groups', finalGroup);
+      for (const exp of expenses) {
+        await upsertEntity('groupExpenses', exp);
+      }
+      for (const stl of settlements) {
+        await upsertEntity('groupSettlements', stl);
+      }
+      setGroups((prev) => [finalGroup, ...prev]);
+      setGroupExpenses((prev) => [...expenses, ...prev]);
+      if (settlements.length > 0) {
+        setGroupSettlements((prev) => [...settlements, ...prev]);
+      }
+      return expenses.length + settlements.length;
+    },
+    []
+  );
 
   const exportSyncDelta = useCallback(
     (): SyncDeltaBundle =>
@@ -1198,6 +1286,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       postRecurringItem,
       buildBackupPayload,
       restoreBackupPayload,
+      resetAppData,
       importTransactionsBatch,
       addGoal,
       contributeToGoal,
@@ -1255,6 +1344,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       postRecurringItem,
       buildBackupPayload,
       restoreBackupPayload,
+      resetAppData,
       importTransactionsBatch,
       addGoal,
       contributeToGoal,

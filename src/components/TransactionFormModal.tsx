@@ -46,12 +46,14 @@ function inferRailFromAccountType(accType?: AccountType): PaymentRail {
 interface TransactionFormModalProps {
   visible: boolean;
   editingTx: Transaction | null;
+  initialType?: TransactionType;
   onClose: () => void;
 }
 
 export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   visible,
   editingTx,
+  initialType,
   onClose,
 }) => {
   const {
@@ -127,12 +129,13 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         Boolean(editingTx.note || editingTx.dateISO.slice(0, 10) !== shiftDaysISO(0))
       );
     } else {
-      setEntryType('expense');
+      const nextType = initialType ?? 'expense';
+      setEntryType(nextType);
       setAmountStr('');
       setMerchant('');
       setAccountId(activeAccounts[0]?.id ?? '');
       setToAccountId(activeAccounts[1]?.id ?? '');
-      setCategoryId('cat_food');
+      setCategoryId(nextType === 'income' ? 'cat_salary' : 'cat_food');
       setSelectedTags([]);
       setShowTagInput(false);
       setCustomTagText('');
@@ -141,7 +144,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       setTimeHHMM(new Date().toTimeString().slice(0, 5));
       setShowDateAndNote(false);
     }
-  }, [visible, editingTx, activeAccounts]);
+  }, [visible, editingTx, initialType, activeAccounts]);
 
   const handleTypeSwitch = (nextType: TransactionType) => {
     setEntryType(nextType);

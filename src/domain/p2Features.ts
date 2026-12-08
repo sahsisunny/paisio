@@ -10,6 +10,8 @@ import {
   DebtStrategyResult,
   Group,
   GroupExpense,
+  GroupMember,
+  GroupSettlement,
   Loan,
   LoanInstallment,
   LocalSuggestion,
@@ -306,53 +308,182 @@ export function generateLocalSuggestions(
 
 // --- P2: Splitwise CSV Import ---
 
+function splitCsvRow(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function mapSplitwiseCategory(raw: string): string {
+  const s = raw.toLowerCase();
+  if (s.includes('grocer')) return 'cat_groceries';
+  if (s.includes('dining') || s.includes('food') || s.includes('restaurant')) return 'cat_food';
+  if (s.includes('phone') || s.includes('internet') || s.includes('tv') || s.includes('util')) {
+    return 'cat_bills';
+  }
+  if (s.includes('movie') || s.includes('entertain')) return 'cat_entertainment';
+  if (s.includes('cloth') || s.includes('shop') || s.includes('household')) return 'cat_shopping';
+  if (s.includes('maint') || s.includes('bicycle') || s.includes('transport')) return 'cat_transport';
+  return 'cat_other';
+}
+
 export function parseSplitwiseCsv(
   csvText: string,
   groupName = 'Splitwise Import'
-): { group: Group; expenses: GroupExpense[] } {
+): { group: Group; expenses: GroupExpense[]; settlements: GroupSettlement[] } {
   const lines = csvText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+
+  const headerCols = lines.length > 0 ? splitCsvRow(lines[0]) : [];
+  const hasMemberCols = headerCols.length > 5;
+  const hasCurrencyCol =
+    headerCols.length > 4 && headerCols[4].toLowerCase() === 'currency';
+
+  const members: GroupMember[] = hasMemberCols
+    ? headerCols
+        .slice(5)
+        .filter((name) => name.length > 0)
+        .map((name, idx) => ({
+          id: `sw_mem_${idx}`,
+          name,
+          isSelf: name.toLowerCase() === 'you' || (idx === 0 && !headerCols.slice(5).some((n) => n.toLowerCase() === 'you')),
+        }))
+    : [
+        { id: 'sw_self', name: 'You', isSelf: true },
+        { id: 'sw_other', name: 'Group Members', isSelf: false },
+      ];
+
   const group: Group = {
     ...createSyncMetadata('grp'),
     name: groupName,
     emoji: '🧾',
     category: 'other',
-    defaultSplitMethod: 'equal',
-    members: [
-      { id: 'sw_self', name: 'You', isSelf: true },
-      { id: 'sw_other', name: 'Group Members', isSelf: false },
-    ],
+    defaultSplitMethod: hasMemberCols ? 'exact' : 'equal',
+    members,
   };
 
   const expenses: GroupExpense[] = [];
+  const settlements: GroupSettlement[] = [];
+
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+    const cols = splitCsvRow(lines[i]);
     if (cols.length < 4) continue;
+
     const dateISO = cols[0].slice(0, 10) || new Date().toISOString().slice(0, 10);
     const title = cols[1] || 'Splitwise Expense';
-    const costMinor = parseMoneyInput(cols[3]) ?? 0;
-    if (costMinor <= 0) continue;
+    if (title.toLowerCase() === 'total balance') continue;
 
-    expenses.push({
-      ...createSyncMetadata('gexp'),
-      groupId: group.id,
-      title,
-      totalMinor: costMinor,
-      currency: 'INR',
-      paidByMemberId: 'sw_self',
-      splitMethod: 'equal',
-      shares: calculateSplitShares(costMinor, 'equal', [
-        { memberId: 'sw_self' },
-        { memberId: 'sw_other' },
-      ]),
-      dateISO,
-      categoryId: 'cat_other',
-    });
+    const rawCategory = cols[2] || '';
+    const costNum = parseFloat(cols[3].replace(/,/g, ''));
+    const costMinor = Number.isFinite(costNum) ? Math.round(costNum * 100) : (parseMoneyInput(cols[3]) ?? 0);
+    const currency = hasCurrencyCol && cols[4] ? cols[4] : 'INR';
+
+    if (hasMemberCols) {
+      const impacts = members.map((m, idx) => {
+        const rawVal = cols[5 + idx] ?? '0';
+        const num = parseFloat(rawVal.replace(/,/g, ''));
+        return {
+          member: m,
+          impactMinor: Number.isFinite(num) ? Math.round(num * 100) : 0,
+        };
+      });
+
+      const pos = impacts
+        .filter((x) => x.impactMinor > 0)
+        .sort((a, b) => b.impactMinor - a.impactMinor);
+      const neg = impacts.filter((x) => x.impactMinor < 0);
+
+      if (pos.length === 0 || neg.length === 0) continue;
+
+      if (rawCategory.toLowerCase() === 'payment' && pos.length === 1 && neg.length === 1) {
+        settlements.push({
+          ...createSyncMetadata('gstl'),
+          groupId: group.id,
+          fromMemberId: pos[0].member.id,
+          toMemberId: neg[0].member.id,
+          amountMinor: pos[0].impactMinor,
+          currency,
+          dateISO,
+          note: title,
+        });
+        continue;
+      }
+
+      const sumPos = pos.reduce((s, p) => s + p.impactMinor, 0);
+      const payer = pos[0].member;
+      const effectiveTotal = pos.length === 1 && costMinor >= sumPos ? costMinor : sumPos;
+      const payerOwnShare = pos.length === 1 ? effectiveTotal - sumPos : 0;
+
+      const shares = [
+        ...neg.map((n) => ({
+          memberId: n.member.id,
+          inputValue: -n.impactMinor / 100,
+          shareMinor: -n.impactMinor,
+        })),
+        ...(payerOwnShare > 0
+          ? [
+              {
+                memberId: payer.id,
+                inputValue: payerOwnShare / 100,
+                shareMinor: payerOwnShare,
+              },
+            ]
+          : []),
+      ];
+
+      expenses.push({
+        ...createSyncMetadata('gexp'),
+        groupId: group.id,
+        title,
+        totalMinor: effectiveTotal,
+        currency,
+        paidByMemberId: payer.id,
+        splitMethod: 'exact',
+        shares,
+        dateISO,
+        categoryId: mapSplitwiseCategory(rawCategory),
+      });
+    } else {
+      if (costMinor <= 0) continue;
+      expenses.push({
+        ...createSyncMetadata('gexp'),
+        groupId: group.id,
+        title,
+        totalMinor: costMinor,
+        currency,
+        paidByMemberId: 'sw_self',
+        splitMethod: 'equal',
+        shares: calculateSplitShares(costMinor, 'equal', [
+          { memberId: 'sw_self' },
+          { memberId: 'sw_other' },
+        ]),
+        dateISO,
+        categoryId: mapSplitwiseCategory(rawCategory),
+      });
+    }
   }
 
-  return { group, expenses };
+  return { group, expenses, settlements };
 }
 
 // --- P1: Printable Recovery Key ---

@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -17,12 +18,14 @@ import { GlassSurface } from '../components/GlassSurface';
 import { GroupExpenseComposer } from '../components/GroupExpenseComposer';
 import { generateId } from '../domain/ledger';
 import { formatMoney, parseMoneyInput } from '../domain/money';
+import { parseSplitwiseCsv } from '../domain/p2Features';
 import {
   computeGroupBalances,
+  computePairwiseGroupDebts,
   computeSelfGroupSpendMetrics,
   simplifyGroupDebts,
 } from '../domain/splits';
-import { Group, GroupCategory, GroupExpense } from '../domain/types';
+import { Group, GroupCategory, GroupExpense, GroupMember, SplitMethod } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon, getGroupIcon } from '../theme/icons';
@@ -84,12 +87,22 @@ export const GroupsScreen: React.FC = () => {
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<GroupExpense | null>(null);
   const [settleModal, setSettleModal] = useState(false);
+  const [pendingSplitwise, setPendingSplitwise] = useState<{
+    csvText: string;
+    groupName: string;
+    members: GroupMember[];
+    itemCount: number;
+    selectedSelfId: string;
+  } | null>(null);
 
   // New group / member form
   const [groupName, setGroupName] = useState('');
   const [groupCategory, setGroupCategory] = useState<GroupCategory>('trip');
   const [friendsText, setFriendsText] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
+  const [editingGroupName, setEditingGroupName] = useState('');
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState('');
 
   // Custom Settle-Up form
   const [settleFromId, setSettleFromId] = useState('');
@@ -103,7 +116,10 @@ export const GroupsScreen: React.FC = () => {
   const groupSummaries = useMemo(() => {
     return visibleGroups.map((g) => {
       const bals = computeGroupBalances(g, groupExpenses, groupSettlements);
-      const debts = simplifyGroupDebts(bals);
+      const debts =
+        g.simplifyDebts === false
+          ? computePairwiseGroupDebts(g, groupExpenses, groupSettlements)
+          : simplifyGroupDebts(bals);
       const selfMember = g.members.find((m) => m.isSelf);
       const selfNetMinor = bals.find((b) => b.memberId === selfMember?.id)?.netBalanceMinor ?? 0;
 
@@ -155,6 +171,14 @@ export const GroupsScreen: React.FC = () => {
   const activeSummary = useMemo(
     () => groupSummaries.find((gs) => gs.group.id === activeGroup?.id),
     [groupSummaries, activeGroup]
+  );
+
+  const activeBalances = useMemo(
+    () =>
+      activeGroup
+        ? computeGroupBalances(activeGroup, groupExpenses, groupSettlements)
+        : [],
+    [activeGroup, groupExpenses, groupSettlements]
   );
 
   const selfMetrics = useMemo(() => {
@@ -217,7 +241,69 @@ export const GroupsScreen: React.FC = () => {
       ],
     });
     setNewMemberName('');
-    setAddMemberModal(false);
+  };
+
+  const openGroupSettings = () => {
+    if (!activeGroup) return;
+    setEditingGroupName(activeGroup.name);
+    setEditingMemberId(null);
+    setEditingMemberName('');
+    setAddMemberModal(true);
+  };
+
+  const handleRenameGroup = async () => {
+    const trimmed = editingGroupName.trim();
+    if (!activeGroup || !trimmed || trimmed === activeGroup.name) return;
+    await updateGroup({
+      ...activeGroup,
+      name: trimmed,
+    });
+  };
+
+  const handleRenameMember = async (memberId: string) => {
+    if (!activeGroup || !editingMemberName.trim()) return;
+    await updateGroup({
+      ...activeGroup,
+      members: activeGroup.members.map((m) =>
+        m.id === memberId ? { ...m, name: editingMemberName.trim() } : m
+      ),
+    });
+    setEditingMemberId(null);
+    setEditingMemberName('');
+  };
+
+  const handleSetSelfMember = async (memberId: string) => {
+    if (!activeGroup) return;
+    await updateGroup({
+      ...activeGroup,
+      members: activeGroup.members.map((m) => ({ ...m, isSelf: m.id === memberId })),
+    });
+  };
+
+  const handleRemoveMember = (memberId: string, memberName: string) => {
+    if (!activeGroup) return;
+    const netMinor =
+      activeBalances.find((b) => b.memberId === memberId)?.netBalanceMinor ?? 0;
+    if (netMinor !== 0) {
+      Alert.alert(
+        'Cannot Remove Member',
+        `${memberName} still has an unsettled balance of ${formatMoney(Math.abs(netMinor))}. Settle up before removing them.`
+      );
+      return;
+    }
+    Alert.alert('Remove Member', `Remove ${memberName} from "${activeGroup.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          await updateGroup({
+            ...activeGroup,
+            members: activeGroup.members.filter((m) => m.id !== memberId),
+          });
+        },
+      },
+    ]);
   };
 
   const openSettleModal = (fromId?: string, toId?: string, amountMinor?: number) => {
@@ -431,14 +517,47 @@ export const GroupsScreen: React.FC = () => {
           {/* Import Splitwise CSV Button */}
           <Pressable
             onPress={async () => {
-              const res = await pickDocumentSafe({ type: ['text/csv', '*/*'] });
+              const res = await pickDocumentSafe({
+                type: [
+                  'text/csv',
+                  'text/comma-separated-values',
+                  'public.comma-separated-values-text',
+                  'text/plain',
+                  '*/*',
+                ],
+                copyToCacheDirectory: true,
+              });
               if (!res || res.canceled || !res.assets?.[0]) return;
-              const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
-              const count = await importSplitwiseGroup(
-                text,
-                res.assets[0].name.replace(/\.csv$/i, '')
-              );
-              Alert.alert('Splitwise Imported', `Imported ${count} group expenses.`);
+              try {
+                const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
+                const fileGroupName = res.assets[0].name.replace(/\.csv$/i, '') || 'Splitwise Import';
+                const preview = parseSplitwiseCsv(text, fileGroupName);
+                const totalItems = preview.expenses.length + preview.settlements.length;
+                if (totalItems === 0) {
+                  Alert.alert('Nothing to Import', 'No valid expenses or payments were found in this CSV.');
+                  return;
+                }
+                if (preview.group.members.length > 1) {
+                  const preferredName = (settings.userName ?? '').trim().toLowerCase();
+                  const matched = preview.group.members.find(
+                    (m) =>
+                      (preferredName && m.name.toLowerCase().includes(preferredName)) ||
+                      m.name.toLowerCase() === 'you'
+                  );
+                  setPendingSplitwise({
+                    csvText: text,
+                    groupName: fileGroupName,
+                    members: preview.group.members,
+                    itemCount: totalItems,
+                    selectedSelfId: matched?.id ?? preview.group.members[0].id,
+                  });
+                } else {
+                  const count = await importSplitwiseGroup(text, fileGroupName);
+                  Alert.alert('Splitwise Imported', `Imported ${count} group entries.`);
+                }
+              } catch (err) {
+                Alert.alert('Import Failed', err instanceof Error ? err.message : 'Could not read CSV file.');
+              }
             }}
             style={[styles.importCsvBtn, { backgroundColor: palette.surfaceAlt }]}
           >
@@ -460,41 +579,33 @@ export const GroupsScreen: React.FC = () => {
               <Ionicons name="chevron-back" size={20} color={palette.text} />
             </Pressable>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                onPress={openGroupSettings}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
                 <Ionicons name={getGroupIcon(activeGroup.category)} size={22} color={palette.primary} />
-                <Text style={[styles.groupName, { color: palette.text, fontSize: 22, fontWeight: '800' }]} numberOfLines={1}>
+                <Text style={[styles.groupName, { color: palette.text, fontSize: 22, fontWeight: '800', flexShrink: 1 }]} numberOfLines={1}>
                   {activeGroup.name}
                 </Text>
-              </View>
+                <Ionicons name="pencil-outline" size={16} color={palette.textMuted} />
+              </Pressable>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                 <Pressable
-                  onPress={() => setAddMemberModal(true)}
+                  onPress={openGroupSettings}
                   style={[styles.metaPill, { backgroundColor: palette.surface, borderColor: palette.border }]}
                 >
                   <Ionicons name="people-outline" size={13} color={palette.text} />
                   <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>
-                    {activeGroup.members.length} people · + Add
+                    {activeGroup.members.length} members · Manage
                   </Text>
                 </Pressable>
               </View>
             </View>
             <Pressable
-              onPress={() =>
-                Alert.alert('Delete Group', `Delete "${activeGroup.name}"?`, [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                      await deleteGroup(activeGroup.id);
-                      setViewMode('list');
-                    },
-                  },
-                ])
-              }
-              style={[styles.circleBtn, { backgroundColor: palette.expenseSoft }]}
+              onPress={openGroupSettings}
+              style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
             >
-              <Ionicons name="trash-outline" size={18} color={palette.expense} />
+              <Ionicons name="settings-outline" size={18} color={palette.text} />
             </Pressable>
           </View>
 
@@ -811,33 +922,360 @@ export const GroupsScreen: React.FC = () => {
         </View>
       </BottomDrawer>
 
-      {/* Add Friend Drawer */}
+      {/* Group Settings Drawer */}
       <BottomDrawer
         visible={addMemberModal}
-        onClose={() => setAddMemberModal(false)}
+        onClose={() => {
+          setAddMemberModal(false);
+          setEditingMemberId(null);
+          setEditingMemberName('');
+          setEditingGroupName('');
+        }}
         palette={palette}
-        maxHeight="50%"
+        maxHeight="88%"
       >
         <View style={{ padding: SPACING.lg }}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>Add Friend to Group</Text>
-            <TextInput
-              value={newMemberName}
-              onChangeText={setNewMemberName}
-              placeholder="Friend's Name"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.input, { color: palette.text, borderColor: palette.border }]}
-            />
-            <View style={styles.modalBtns}>
-              <Pressable onPress={() => setAddMemberModal(false)} style={styles.cancelBtn}>
-                <Text style={{ color: palette.textMuted }}>Cancel</Text>
+          <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
+            <Text style={[styles.modalTitle, { color: palette.text, marginBottom: 0 }]}>
+              Group settings
+            </Text>
+            <Pressable
+              onPress={() => {
+                setAddMemberModal(false);
+                setEditingMemberId(null);
+                setEditingMemberName('');
+                setEditingGroupName('');
+              }}
+            >
+              <Text style={{ color: palette.primary, fontWeight: '700' }}>Done</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false}>
+            <Text style={[styles.label, { color: palette.textMuted, marginBottom: 8 }]}>
+              {t.groups.groupName}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: SPACING.lg }}>
+              <TextInput
+                value={editingGroupName}
+                onChangeText={setEditingGroupName}
+                placeholder={t.groups.groupName}
+                placeholderTextColor={palette.textMuted}
+                returnKeyType="done"
+                onSubmitEditing={() => void handleRenameGroup()}
+                style={[
+                  styles.input,
+                  { flex: 1, marginBottom: 0, color: palette.text, borderColor: palette.border },
+                ]}
+              />
+              <Pressable
+                onPress={() => void handleRenameGroup()}
+                disabled={!editingGroupName.trim() || editingGroupName.trim() === activeGroup?.name}
+                style={[
+                  styles.saveBtn,
+                  {
+                    backgroundColor:
+                      !editingGroupName.trim() || editingGroupName.trim() === activeGroup?.name
+                        ? palette.surfaceAlt
+                        : palette.primary,
+                    justifyContent: 'center',
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color:
+                      !editingGroupName.trim() || editingGroupName.trim() === activeGroup?.name
+                        ? palette.textMuted
+                        : palette.primaryText,
+                    fontWeight: '700',
+                  }}
+                >
+                  Save
+                </Text>
               </Pressable>
+            </View>
+
+            <Text style={[styles.label, { color: palette.textMuted, marginBottom: 8 }]}>
+              Group members ({activeGroup?.members.length ?? 0})
+            </Text>
+
+            {/* Add new member row */}
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: SPACING.sm }}>
+              <TextInput
+                value={newMemberName}
+                onChangeText={setNewMemberName}
+                placeholder="Add friend's name..."
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.input,
+                  { flex: 1, marginBottom: 0, color: palette.text, borderColor: palette.border },
+                ]}
+              />
               <Pressable
                 onPress={handleAddMemberToGroup}
-                style={[styles.saveBtn, { backgroundColor: palette.primary }]}
+                style={[styles.saveBtn, { backgroundColor: palette.primary, justifyContent: 'center' }]}
               >
                 <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Add</Text>
               </Pressable>
             </View>
+
+            {/* Member list */}
+            {(activeGroup?.members ?? []).map((m) => {
+              const balMinor =
+                activeBalances.find((b) => b.memberId === m.id)?.netBalanceMinor ?? 0;
+              const isEditing = editingMemberId === m.id;
+              return (
+                <View
+                  key={m.id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    paddingVertical: 10,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: palette.border,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: m.isSelf ? palette.primarySoft : palette.surfaceAlt,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: m.isSelf ? palette.primary : palette.text,
+                        fontWeight: '700',
+                        fontSize: 14,
+                      }}
+                    >
+                      {m.name.slice(0, 1).toUpperCase()}
+                    </Text>
+                  </View>
+
+                  {isEditing ? (
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TextInput
+                        value={editingMemberName}
+                        onChangeText={setEditingMemberName}
+                        autoFocus
+                        style={[
+                          styles.input,
+                          {
+                            flex: 1,
+                            marginBottom: 0,
+                            paddingVertical: 6,
+                            color: palette.text,
+                            borderColor: palette.primary,
+                          },
+                        ]}
+                      />
+                      <Pressable onPress={() => void handleRenameMember(m.id)} style={{ padding: 6 }}>
+                        <Ionicons name="checkmark-circle" size={22} color={palette.primary} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          setEditingMemberId(null);
+                          setEditingMemberName('');
+                        }}
+                        style={{ padding: 6 }}
+                      >
+                        <Ionicons name="close-circle" size={22} color={palette.textMuted} />
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
+                            {m.name}
+                          </Text>
+                          {m.isSelf ? (
+                            <View
+                              style={{
+                                backgroundColor: palette.primarySoft,
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                              }}
+                            >
+                              <Text style={{ color: palette.primary, fontSize: 10, fontWeight: '700' }}>
+                                YOU
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color:
+                              balMinor > 0
+                                ? palette.income
+                                : balMinor < 0
+                                ? palette.expense
+                                : palette.textMuted,
+                          }}
+                        >
+                          {balMinor > 0
+                            ? `gets back ${formatMoney(balMinor)}`
+                            : balMinor < 0
+                            ? `owes ${formatMoney(Math.abs(balMinor))}`
+                            : 'settled up'}
+                        </Text>
+                      </View>
+
+                      {!m.isSelf ? (
+                        <Pressable
+                          onPress={() => void handleSetSelfMember(m.id)}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                            backgroundColor: palette.primarySoft,
+                          }}
+                        >
+                          <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>
+                            Set as You
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      <Pressable
+                        onPress={() => {
+                          setEditingMemberId(m.id);
+                          setEditingMemberName(m.name);
+                        }}
+                        style={{ padding: 6 }}
+                      >
+                        <Ionicons name="pencil-outline" size={18} color={palette.textMuted} />
+                      </Pressable>
+                      {!m.isSelf ? (
+                        <Pressable
+                          onPress={() => handleRemoveMember(m.id, m.name)}
+                          style={{ padding: 6 }}
+                        >
+                          <Ionicons name="trash-outline" size={18} color={palette.expense} />
+                        </Pressable>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              );
+            })}
+
+            {/* Advanced Settings */}
+            <Text style={[styles.label, { color: palette.textMuted, marginTop: SPACING.lg, marginBottom: 8 }]}>
+              Advanced settings
+            </Text>
+
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingVertical: 10,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: palette.border,
+              }}
+            >
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
+                  Simplify group debts
+                </Text>
+                <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2, lineHeight: 16 }}>
+                  Automatically combines debts to reduce the total number of repayments between group members.
+                </Text>
+              </View>
+              <Switch
+                value={activeGroup?.simplifyDebts !== false}
+                onValueChange={(val) => {
+                  if (!activeGroup) return;
+                  void updateGroup({ ...activeGroup, simplifyDebts: val });
+                }}
+                trackColor={{ false: palette.border, true: palette.primary }}
+              />
+            </View>
+
+            <View style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border }}>
+              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginBottom: 8 }}>
+                Default split
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(
+                  [
+                    { id: 'equal', label: '= Equal' },
+                    { id: 'exact', label: '1.23 Exact' },
+                    { id: 'percentage', label: '% Percent' },
+                    { id: 'shares', label: '‖ Shares' },
+                  ] as Array<{ id: SplitMethod; label: string }>
+                ).map((opt) => {
+                  const active = (activeGroup?.defaultSplitMethod ?? 'equal') === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        if (!activeGroup) return;
+                        void updateGroup({ ...activeGroup, defaultSplitMethod: opt.id });
+                      }}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: RADII.pill,
+                        borderWidth: 1,
+                        borderColor: active ? palette.primary : palette.border,
+                        backgroundColor: active ? palette.primary : palette.surfaceAlt,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? palette.primaryText : palette.text,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Delete Group */}
+            <Pressable
+              onPress={() => {
+                if (!activeGroup) return;
+                Alert.alert('Delete group', `Delete "${activeGroup.name}"?`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      setAddMemberModal(false);
+                      await deleteGroup(activeGroup.id);
+                      setViewMode('list');
+                    },
+                  },
+                ]);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                paddingVertical: 14,
+                marginTop: 4,
+              }}
+            >
+              <Ionicons name="trash-outline" size={19} color={palette.expense} />
+              <Text style={{ color: palette.expense, fontWeight: '700', fontSize: 15 }}>
+                Delete group
+              </Text>
+            </Pressable>
+          </ScrollView>
         </View>
       </BottomDrawer>
 
@@ -919,6 +1357,112 @@ export const GroupsScreen: React.FC = () => {
               </Pressable>
             </View>
         </ScrollView>
+      </BottomDrawer>
+
+      {/* Splitwise Import: Select "You" / Self Member Drawer */}
+      <BottomDrawer
+        visible={Boolean(pendingSplitwise)}
+        onClose={() => setPendingSplitwise(null)}
+        palette={palette}
+        maxHeight="75%"
+      >
+        {pendingSplitwise ? (
+          <View style={{ padding: SPACING.lg }}>
+            <Text style={[styles.modalTitle, { color: palette.text, marginBottom: 4 }]}>
+              Who are you in "{pendingSplitwise.groupName}"?
+            </Text>
+            <Text style={{ color: palette.textMuted, fontSize: 13, marginBottom: SPACING.md }}>
+              Found {pendingSplitwise.itemCount} entries across {pendingSplitwise.members.length} people. Select your name so balances show what you owe or are owed:
+            </Text>
+
+            <ScrollView style={{ maxHeight: 300, marginBottom: SPACING.md }}>
+              {pendingSplitwise.members.map((m) => {
+                const selected = pendingSplitwise.selectedSelfId === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() =>
+                      setPendingSplitwise((prev) =>
+                        prev ? { ...prev, selectedSelfId: m.id } : null
+                      )
+                    }
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      marginBottom: 8,
+                      borderRadius: RADII.sm,
+                      borderWidth: 1,
+                      borderColor: selected ? palette.primary : palette.border,
+                      backgroundColor: selected ? palette.primarySoft : palette.surface,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 16,
+                        backgroundColor: selected ? palette.primary : palette.surfaceAlt,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: selected ? palette.primaryText : palette.text,
+                          fontWeight: '700',
+                          fontSize: 13,
+                        }}
+                      >
+                        {m.name.slice(0, 1).toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        color: palette.text,
+                        fontWeight: selected ? '700' : '600',
+                        fontSize: 15,
+                        flex: 1,
+                      }}
+                    >
+                      {m.name}
+                    </Text>
+                    {selected ? (
+                      <Ionicons name="checkmark-circle" size={22} color={palette.primary} />
+                    ) : (
+                      <Ionicons name="ellipse-outline" size={22} color={palette.border} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.modalBtns}>
+              <Pressable onPress={() => setPendingSplitwise(null)} style={styles.cancelBtn}>
+                <Text style={{ color: palette.textMuted }}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  const data = pendingSplitwise;
+                  setPendingSplitwise(null);
+                  const count = await importSplitwiseGroup(
+                    data.csvText,
+                    data.groupName,
+                    data.selectedSelfId
+                  );
+                  Alert.alert('Splitwise Imported', `Imported ${count} group entries.`);
+                }}
+                style={[styles.saveBtn, { backgroundColor: palette.primary }]}
+              >
+                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>
+                  Import Group
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </BottomDrawer>
     </View>
   );

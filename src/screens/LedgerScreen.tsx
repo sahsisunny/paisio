@@ -3,7 +3,6 @@ import {
   Alert,
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -87,12 +86,7 @@ export const LedgerScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterBar}
-        contentContainerStyle={styles.filterContent}
-      >
+      <View style={styles.filterBar}>
         {TYPE_FILTERS.map((tf) => {
           const active = tf === typeFilter;
           return (
@@ -120,7 +114,7 @@ export const LedgerScreen: React.FC = () => {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       <FlatList
         data={filtered}
@@ -164,8 +158,13 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11 },
   addBtn: { borderRadius: RADII.md, paddingHorizontal: SPACING.lg, justifyContent: 'center' },
   addBtnText: { fontWeight: '700', fontSize: 14 },
-  filterBar: { flexGrow: 0, marginBottom: SPACING.sm },
-  filterContent: { paddingHorizontal: SPACING.lg, alignItems: 'center', gap: SPACING.sm },
+  filterBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+    gap: SPACING.sm,
+  },
   chip: {
     height: 34,
     borderWidth: 1,

@@ -1,3 +1,4 @@
+import { computeGroupBalances } from '../splits';
 import { createSyncMetadata } from '../ledger';
 import {
   applyCategorizationRules,
@@ -70,6 +71,31 @@ describe('P1-P3 Features: Rules, Parser Packs, Assets, Strategies, Subscriptions
     const sw = parseSplitwiseCsv('Date,Description,Category,Cost\n2026-12-01,Cab,Transport,450', 'Trip');
     expect(sw.expenses).toHaveLength(1);
     expect(sw.expenses[0].totalMinor).toBe(45000);
+
+    const realSwCsv = [
+      'Date,Description,Category,Cost,Currency,Bablu Kumar,Sunny,Manikant Bhaiya',
+      '2024-09-06,Flipkart,General,5300.00,INR,-5300.00,5300.00,0.00',
+      '2025-01-05,Internet,TV/Phone/Internet,355.00,INR,0.00,200.00,-200.00',
+      '2025-02-04,Manikant B. paid Sunny,Payment,3000.00,INR,0.00,-3000.00,3000.00',
+      '2026-12-08,Total balance, , ,INR,-5300.00,2500.00,2800.00',
+    ].join('\n');
+    const parsedReal = parseSplitwiseCsv(realSwCsv, 'Real Group');
+    expect(parsedReal.group.members.map((m) => m.name)).toEqual([
+      'Bablu Kumar',
+      'Sunny',
+      'Manikant Bhaiya',
+    ]);
+    expect(parsedReal.expenses).toHaveLength(2);
+    expect(parsedReal.settlements).toHaveLength(1);
+    const bals = computeGroupBalances(
+      parsedReal.group,
+      parsedReal.expenses,
+      parsedReal.settlements
+    );
+    const balByName = Object.fromEntries(bals.map((b) => [b.memberName, b.netBalanceMinor]));
+    expect(balByName['Bablu Kumar']).toBe(-530000);
+    expect(balByName['Sunny']).toBe(250000);
+    expect(balByName['Manikant Bhaiya']).toBe(280000);
   });
 
   test('printable recovery key, HTML report & HLC sync delta merge', () => {
