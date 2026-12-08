@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppUpdateBanner } from '../components/AppUpdateBanner';
 import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
@@ -97,6 +98,8 @@ export const HomeScreen: React.FC = () => {
       contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
       keyboardShouldPersistTaps="handled"
     >
+      <AppUpdateBanner palette={palette} />
+
       {/* Net Worth Hero Card */}
       <GlassSurface
         palette={palette}
@@ -234,7 +237,7 @@ export const HomeScreen: React.FC = () => {
                   {loan?.name ?? 'Loan'} — #{inst.installmentNumber}
                 </Text>
                 <Text style={[styles.cardSub, { color: palette.textMuted }]}>
-                  Due {inst.dueDateISO} · {formatMoney(inst.totalMinor)}
+                  Due {inst.dueDateISO} · {mask(inst.totalMinor)}
                 </Text>
               </View>
               <Pressable
@@ -258,7 +261,7 @@ export const HomeScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <Text style={[styles.cardTitle, { color: palette.text }]}>{rec.title}</Text>
               <Text style={[styles.cardSub, { color: palette.textMuted }]}>
-                Recurring ({rec.frequency}) · {formatMoney(rec.amountMinor)}
+                Recurring ({rec.frequency}) · {mask(rec.amountMinor)}
               </Text>
             </View>
             <Pressable
@@ -285,7 +288,7 @@ export const HomeScreen: React.FC = () => {
           }}
           style={[styles.smallBtn, { backgroundColor: palette.primarySoft, marginTop: 12 }]}
         >
-          <Text style={[styles.smallBtnText, { color: palette.primary }]}>+ Add Entry</Text>
+          <Text style={[styles.smallBtnText, { color: palette.primary }]}>{t.ledger.addEntry}</Text>
         </Pressable>
       </View>
 

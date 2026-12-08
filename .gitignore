@@ -42,3 +42,6 @@ yarn-error.*
 
 # graphify knowledge graph outputs
 graphify-out/
+
+# Play Store release artifacts (local only)
+store-assets/

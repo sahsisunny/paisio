@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     'Splitwise alternative offline',
     'group expense splitter',
     'loan EMI tracker India',
-    'personal finance app Android APK',
+    'personal finance app Android',
     'React Native Expo finance app',
     'private budget tracker no SMS',
   ],
@@ -46,14 +46,14 @@ export const metadata: Metadata = {
     title: 'Paisio — Offline-First Expenses, Group Splits & Loan Manager',
     description:
       '100% offline-first personal ledger, Splitwise CSV group splits, loan EMI prepayment simulator, and Android home widgets.',
-    images: [{ url: '/screenshots/ios-latest.png', alt: 'Paisio App Preview' }],
+    images: [{ url: '/screenshots/android-home.png', alt: 'Paisio App Preview' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Paisio — Offline-First Expenses, Group Splits & Loan Manager',
     description:
       'Private, offline-first personal ledger, group splits, and loan EMI manager for Android & iOS.',
-    images: ['/screenshots/ios-latest.png'],
+    images: ['/screenshots/android-home.png'],
   },
 };
 

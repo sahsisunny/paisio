@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import React from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RADII, SPACING, ThemePalette } from '../theme/tokens';
@@ -90,11 +91,11 @@ const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
   },
   licenses: {
     title: 'Open Source & App Info',
-    subtitle: 'Paisio v1.1.0 · Package: com.sunnysahsi.paisio',
+    subtitle: `Paisio v${Constants.expoConfig?.version ?? '1.2.0'} · Package: com.sunnysahsi.paisio`,
     sections: [
       {
         heading: 'Application Details',
-        body: '• App Name: Paisio\n• Version: 1.1.0\n• Package ID: com.sunnysahsi.paisio\n• Developer: Sunny Sahsi\n• Website: paisio.sunnysahsi.com\n• Repository: github.com/sahsisunny/paisio',
+        body: `• App Name: Paisio\n• Version: ${Constants.expoConfig?.version ?? '1.2.0'}\n• Package ID: com.sunnysahsi.paisio\n• Developer: Sunny Sahsi\n• Website: paisio.sunnysahsi.com\n• Repository: github.com/sahsisunny/paisio`,
       },
       {
         heading: 'Core Open Source Libraries',

@@ -11,7 +11,7 @@ const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sunnys
 
 export const SiteShell: React.FC<SiteShellProps> = ({
   children,
-  tag = 'v1.1.0',
+  tag = 'v1.2.0',
 }) => {
   return (
     <>

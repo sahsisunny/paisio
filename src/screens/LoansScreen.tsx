@@ -19,7 +19,7 @@ import {
   simulatePrepayment,
 } from '../domain/loans';
 import { GlassSurface } from '../components/GlassSurface';
-import { formatMoney, parseMoneyInput } from '../domain/money';
+import { formatMoney, getCurrencySymbol, parseMoneyInput } from '../domain/money';
 import { computeDebtToIncome, simulateDebtStrategy } from '../domain/p2Features';
 import {
   InterestMethod,
@@ -226,7 +226,7 @@ export const LoansScreen: React.FC = () => {
                 </Text>
               </View>
               <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 6 }}>
-                Avalanche vs Snowball (Extra ₹{extraStrategyStr}/mo):
+                Avalanche vs Snowball (Extra {getCurrencySymbol(settings.displayCurrency)}{extraStrategyStr}/mo):
               </Text>
               <View style={[styles.rowBetween, { marginTop: 4 }]}>
                 <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '700' }}>
@@ -241,7 +241,7 @@ export const LoansScreen: React.FC = () => {
                 value={extraStrategyStr}
                 onChangeText={setExtraStrategyStr}
                 keyboardType="decimal-pad"
-                placeholder="Extra monthly ₹"
+                placeholder={`Extra monthly ${getCurrencySymbol(settings.displayCurrency)}`}
                 placeholderTextColor={palette.textMuted}
                 style={[styles.input, { marginTop: 8, marginBottom: 0, color: palette.text, borderColor: palette.border }]}
               />
@@ -622,7 +622,7 @@ export const LoansScreen: React.FC = () => {
           />
 
           <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
-            Principal Amount (₹)
+            Principal Amount ({getCurrencySymbol(settings.displayCurrency)})
           </Text>
           <TextInput
             value={principalStr}

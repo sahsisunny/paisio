@@ -11,7 +11,7 @@ interface ReleaseInfo {
 
 async function getLatestRelease(): Promise<ReleaseInfo> {
   const fallback: ReleaseInfo = {
-    tag: 'v1.1.0',
+    tag: 'v1.2.0',
     releaseUrl: 'https://github.com/sahsisunny/paisio/releases/latest',
   };
 
@@ -109,7 +109,7 @@ export default async function LandingPage() {
             </h1>
             <p>
               One fast, offline app for your personal ledger, group splits, and loan EMIs. No
-              accounts, no ads, and no SMS permissions.
+              sign-up, no ads, and no SMS permissions.
             </p>
 
             <div className="hero-ctas">

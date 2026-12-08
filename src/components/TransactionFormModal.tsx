@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { formatMoney, parseMoneyInput } from '../domain/money';
+import { formatMoney, getCurrencySymbol, parseMoneyInput } from '../domain/money';
 import { AccountType, PaymentRail, Transaction, TransactionType } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
@@ -191,8 +191,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const handleSave = async (keepOpen: boolean) => {
     const amountMinor = parseMoneyInput(amountStr);
     const chosenAcc = activeAccounts.find((a) => a.id === accountId) ?? activeAccounts[0];
+    const currSym = getCurrencySymbol(settings.displayCurrency);
     if (!amountMinor || amountMinor <= 0 || !chosenAcc) {
-      Alert.alert('Enter Amount', 'Please enter an amount greater than ₹0.');
+      Alert.alert('Enter Amount', `Please enter an amount greater than ${currSym}0.`);
       return;
     }
 
@@ -314,7 +315,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             {/* Amount + Quick Amount Chips + Title */}
             <GlassSurface palette={palette} variant="card" style={styles.heroCard}>
               <View style={styles.amountRow}>
-                <Text style={{ color: palette.textMuted, fontSize: 28, fontWeight: '700' }}>₹</Text>
+                <Text style={{ color: palette.textMuted, fontSize: 28, fontWeight: '700' }}>
+                  {getCurrencySymbol(settings.displayCurrency)}
+                </Text>
                 <TextInput
                   value={amountStr}
                   onChangeText={setAmountStr}
@@ -339,7 +342,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     style={[styles.quickAmtChip, { backgroundColor: palette.surfaceAlt }]}
                   >
                     <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700' }}>
-                      +₹{amt}
+                      +{getCurrencySymbol(settings.displayCurrency)}{amt}
                     </Text>
                   </Pressable>
                 ))}

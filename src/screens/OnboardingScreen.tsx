@@ -19,7 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { GlassSurface } from '../components/GlassSurface';
 import { LanguagePickerDrawer } from '../components/LanguagePickerDrawer';
-import { formatMoney, parseMoneyInput } from '../domain/money';
+import { formatMoney, getCurrencySymbol, parseMoneyInput } from '../domain/money';
 import { AccountType } from '../domain/types';
 import { LANGUAGE_LABELS, resolveLanguageCode, useT } from '../i18n/translations';
 import { OnboardingAccountDraft, OnboardingSetupInput, useAppStore } from '../store/AppContext';
@@ -426,7 +426,7 @@ export const OnboardingScreen: React.FC = () => {
               </View>
 
               <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
-                {t.onboarding.openingBalanceLabel} (₹)
+                {t.onboarding.openingBalanceLabel} ({getCurrencySymbol(settings.displayCurrency)})
               </Text>
               <View
                 style={[
@@ -467,7 +467,7 @@ export const OnboardingScreen: React.FC = () => {
                           fontWeight: '700',
                         }}
                       >
-                        ₹{Number(amt).toLocaleString('en-IN')}
+                        {formatMoney(Number(amt) * 100, settings.displayCurrency)}
                       </Text>
                     </Pressable>
                   );

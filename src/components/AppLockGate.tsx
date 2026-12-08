@@ -148,6 +148,8 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
             keyboardType="number-pad"
             secureTextEntry
             maxLength={6}
+            returnKeyType="done"
+            onSubmitEditing={() => void handlePinSubmit()}
             style={[
               styles.input,
               { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border, marginTop: 18 },

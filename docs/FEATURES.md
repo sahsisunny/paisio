@@ -4,11 +4,9 @@ A detailed breakdown of Paisio's offline-first personal finance, group splitting
 
 ---
 
-## 1. Home & Quick-Add (iOS & Android)
+## 1. Home & Quick-Add
 
-| iOS (Liquid Glass & Native Tabs) | Android (Material & Bottom Tabs) |
-| :---: | :---: |
-| ![Paisio iOS Home](screenshots/ios-latest.png) | ![Paisio Android Home](screenshots/android-latest.png) |
+![Paisio Android Home](screenshots/android-latest.png)
 
 - **Live Net Worth Card:** Calculates Liquid Assets + Money Lent − Loans Owed − Credit Card Balances in real time, with a 1-tap **Hide / Mask** privacy toggle.
 - **Natural-Language Quick-Add:** Type entries like `"chai 25 cash"`, `"uber 340 upi #travel"`, `"flight 4500 tomorrow"`, or `"dinner 1200 split with Rahul Priya"` and save instantly.
@@ -45,6 +43,8 @@ A detailed breakdown of Paisio's offline-first personal finance, group splitting
 ---
 
 ## 4. Loans, EMIs & Credit Cards
+
+![Paisio Loans Screen](screenshots/loans-latest.png)
 
 - **Borrowed & Money Lent:** Supports **Reducing Balance**, **Flat Rate**, and **Zero-Interest** schedules in both `% p.a.` and `% p.m.` (informal lending), with principal installments summing **exactly** to the loan principal.
 - **Prepayment Simulator:** Preview interest saved, months saved, and the new debt-free date before recording a prepayment.

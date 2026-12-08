@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { pickDocumentSafe } from '../utils/documentPicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -40,7 +41,7 @@ import {
   computeTrendBuckets,
   getPeriodDateRange,
 } from '../domain/insights';
-import { formatMoney, parseMoneyInput } from '../domain/money';
+import { formatMoney, getCurrencySymbol, parseMoneyInput } from '../domain/money';
 import {
   EXCHANGE_RATES_TO_INR,
   computeFullNetWorth,
@@ -994,7 +995,7 @@ export const InsightsScreen: React.FC = () => {
 
           <Pressable onPress={() => void Linking.openURL('https://paisio.sunnysahsi.com').catch(() => {})}>
             <Text style={[styles.footerNote, { color: palette.textMuted }]}>
-              Paisio v1.1.0 · <Text style={{ color: palette.primary, fontWeight: '600' }}>paisio.sunnysahsi.com</Text> · Sunny Sahsi
+              Paisio v{Constants.expoConfig?.version ?? '1.2.0'} · <Text style={{ color: palette.primary, fontWeight: '600' }}>paisio.sunnysahsi.com</Text> · Sunny Sahsi
             </Text>
           </Pressable>
         </>
@@ -1166,7 +1167,7 @@ export const InsightsScreen: React.FC = () => {
               value={budgetLimit}
               onChangeText={setBudgetLimit}
               keyboardType="decimal-pad"
-              placeholder="Monthly Limit (₹)"
+              placeholder={`Monthly Limit (${getCurrencySymbol(displayCurr)})`}
               placeholderTextColor={palette.textMuted}
               style={[styles.input, { color: palette.text, borderColor: palette.border }]}
             />
@@ -1233,7 +1234,7 @@ export const InsightsScreen: React.FC = () => {
               value={accBalance}
               onChangeText={setAccBalance}
               keyboardType="decimal-pad"
-              placeholder="Opening Balance (₹)"
+              placeholder={`Opening Balance (${getCurrencySymbol(displayCurr)})`}
               placeholderTextColor={palette.textMuted}
               style={[styles.input, { color: palette.text, borderColor: palette.border }]}
             />

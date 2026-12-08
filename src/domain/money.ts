@@ -5,7 +5,13 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',
   EUR: '€',
   GBP: '£',
+  AED: 'AED ',
+  SGD: 'S$',
 };
+
+export function getCurrencySymbol(currency: CurrencyCode = 'INR'): string {
+  return (CURRENCY_SYMBOLS[currency] ?? `${currency}`).trim();
+}
 
 /**
  * Converts a major-unit decimal or string (e.g. 123.45) into integer minor units (12345 paise).
