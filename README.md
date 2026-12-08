@@ -1,14 +1,16 @@
 # Paisio — Expenses, Groups & Loan Manager
 
 > **One private, offline-first place to record your money, split costs with people, and stay on top of every loan, EMI, and amount owed.** Built with React Native (Expo SDK 58 + Expo Router + TypeScript) for **iOS** and **Android**.
+>
+> 📖 **[Read the full Features & Visual Guide →](docs/FEATURES.md)**
 
 ---
 
 ## Screenshots
 
-| Home & Quick-Add (iOS Liquid Glass) | Groups & Loans Manager |
+| iOS (Liquid Glass & Native Tabs) | Android (Material & Bottom Tabs) |
 | :---: | :---: |
-| ![Paisio Home Screen](docs/screenshots/paisio-home.svg) | ![Paisio Groups and Loans](docs/screenshots/paisio-groups-loans.svg) |
+| ![Paisio iOS Screen](docs/screenshots/ios-latest.png) | ![Paisio Android Screen](docs/screenshots/android-latest.png) |
 
 ---
 

@@ -19,12 +19,22 @@ import {
 } from '../domain/types';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
+let dbInitPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (dbInstance) return dbInstance;
-  dbInstance = await SQLite.openDatabaseAsync('paisio.db');
-  await runMigrations(dbInstance);
-  return dbInstance;
+  if (!dbInitPromise) {
+    dbInitPromise = (async () => {
+      const db = await SQLite.openDatabaseAsync('paisio.db');
+      await runMigrations(db);
+      dbInstance = db;
+      return db;
+    })().catch((err) => {
+      dbInitPromise = null;
+      throw err;
+    });
+  }
+  return dbInitPromise;
 }
 
 async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
@@ -57,7 +67,7 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
         value TEXT NOT NULL
       );
 
-      INSERT INTO schema_migrations (version, applied_at) VALUES (1, '${new Date().toISOString()}');
+      INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (1, '${new Date().toISOString()}');
     `);
   }
 }
