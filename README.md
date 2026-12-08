@@ -43,7 +43,7 @@
 - **Daily, Weekly, Monthly & All-Time Analytics:** Interactive category breakdown donut charts, income vs. expense bar charts, net worth tracking (liquid accounts, loans, credit cards, manual assets), and tap-to-explain transaction drilldowns.
 - **Multi-Currency Display:** Convert views across `INR`, `USD`, `EUR`, `GBP`, `AED`, and `SGD`.
 - **Portable Encrypted Backups:** Passphrase-encrypted `.paisio` backups (with printable recovery key), JSON export/restore, CSV export/import with preview, and HTML statement export.
-- **Security, Languages & Legal:** Native **Apple Face ID / Touch ID** & **Android Biometrics**, balance masking, iOS native Liquid Glass (`expo-glass-effect` + `expo-blur`), 6 languages (English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা), and built-in **Privacy Policy**, **Terms & Conditions**, **Data Safety & Permissions**, and **Open Source & App Info** pages.
+- **Security, Languages & Legal:** Native **Apple Face ID / Touch ID** & **Android Biometrics**, balance masking, iOS native Liquid Glass (`expo-glass-effect` + `expo-blur`), 24 Indian & global languages (`expo-localization` + `i18next` with automatic device detection), and built-in **Privacy Policy**, **Terms & Conditions**, **Data Safety & Permissions**, and **Open Source & App Info** pages.
 
 ---
 

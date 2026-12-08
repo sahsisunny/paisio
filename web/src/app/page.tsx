@@ -42,28 +42,28 @@ const FEATURES = [
   },
   {
     icon: '⚡',
-    title: 'Add Entries in Seconds',
-    desc: 'Type "chai 25 cash" or pick a date and time in just two taps.',
+    title: 'Fast Ledger & Smart Filters',
+    desc: 'Type "chai 25 cash" in Quick-Add or filter your ledger by type, period, account, and category.',
   },
   {
     icon: '👥',
     title: 'Split Bills with Friends',
-    desc: 'Split trips, rent, and dinners equally or by exact amounts — and import from Splitwise.',
+    desc: 'Split trips, rent, and dinners equally, by exact amounts, % or shares — plus Splitwise CSV import.',
   },
   {
     icon: '🏦',
-    title: 'Loans & EMIs Made Clear',
-    desc: 'Track money you borrowed or lent, upcoming EMIs, and how much you save by paying early.',
+    title: 'Loans, EMIs & Live Calculator',
+    desc: 'Track borrowed or lent money with live EMI previews, prepayment savings, and Avalanche vs Snowball.',
   },
   {
     icon: '📊',
-    title: 'Charts, Goals & Widgets',
-    desc: 'Check monthly spending charts, save toward your goals, and view balances on your home screen.',
+    title: 'Charts, Goals & Multi-Currency',
+    desc: 'View daily to yearly cash-flow charts, savings goals, home screen widgets, and 6 display currencies.',
   },
   {
     icon: '🔒',
-    title: 'Private by Default',
-    desc: 'Lock the app with Face ID or PIN and keep your own encrypted backups anytime.',
+    title: 'Private & 24 Languages',
+    desc: 'Biometric/PIN lock, encrypted .paisio backups, and 24 Indian & global languages with auto-detection.',
   },
 ];
 
@@ -196,8 +196,8 @@ export default async function LandingPage() {
           <div className="trust-item">
             <span className="trust-dot">✓</span>
             <div>
-              <strong>6 Languages</strong>
-              <small>Works with your currency</small>
+              <strong>24 Languages</strong>
+              <small>India &amp; global support</small>
             </div>
           </div>
         </section>
