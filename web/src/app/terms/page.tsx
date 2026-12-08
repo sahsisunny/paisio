@@ -11,7 +11,7 @@ export default function TermsPage() {
       <main className="legal-wrap animate-in">
         <div className="page-header">
           <h1>Terms &amp; Conditions</h1>
-          <p>Effective December 2026 · Paisio (com.paisio.app)</p>
+          <p>Effective December 2026 · Paisio (com.sunnysahsi.paisio)</p>
         </div>
 
         <section className="legal-card highlight">

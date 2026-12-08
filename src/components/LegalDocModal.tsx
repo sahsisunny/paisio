@@ -20,7 +20,7 @@ interface LegalDocument {
 const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
   privacy: {
     title: 'Privacy Policy',
-    subtitle: 'Last updated: December 2026 · Paisio (com.paisio.app)',
+    subtitle: 'Last updated: December 2026 · Paisio (com.sunnysahsi.paisio)',
     sections: [
       {
         heading: '1. 100% Offline-First Privacy',
@@ -90,11 +90,11 @@ const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
   },
   licenses: {
     title: 'Open Source & App Info',
-    subtitle: 'Paisio v1.1.0 · Package: com.paisio.app',
+    subtitle: 'Paisio v1.1.0 · Package: com.sunnysahsi.paisio',
     sections: [
       {
         heading: 'Application Details',
-        body: '• App Name: Paisio\n• Version: 1.1.0\n• Package ID: com.paisio.app\n• Developer: Sunny Sahsi\n• Website: paisio.sunnysahsi.com\n• Repository: github.com/sahsisunny/paisio',
+        body: '• App Name: Paisio\n• Version: 1.1.0\n• Package ID: com.sunnysahsi.paisio\n• Developer: Sunny Sahsi\n• Website: paisio.sunnysahsi.com\n• Repository: github.com/sahsisunny/paisio',
       },
       {
         heading: 'Core Open Source Libraries',

@@ -9,13 +9,14 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.paisio.app",
+      "bundleIdentifier": "com.sunnysahsi.paisio",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Paisio uses Face ID to lock and protect your financial records."
       }
     },
     "android": {
-      "package": "com.paisio.app",
+      "package": "com.sunnysahsi.paisio",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#0F766E",
         "foregroundImage": "./assets/android-icon-foreground.png",

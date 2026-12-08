@@ -2,7 +2,7 @@ import { SiteShell } from '@/components/SiteShell';
 
 export const metadata = {
   title: 'Privacy Policy',
-  description: 'Simple, plain-English Privacy Policy for Paisio (com.paisio.app).',
+  description: 'Simple, plain-English Privacy Policy for Paisio (com.sunnysahsi.paisio).',
 };
 
 export default function PrivacyPage() {
@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <main className="legal-wrap animate-in">
         <div className="page-header">
           <h1>Privacy Policy</h1>
-          <p>Updated December 2026 · Paisio (com.paisio.app)</p>
+          <p>Updated December 2026 · Paisio (com.sunnysahsi.paisio)</p>
         </div>
 
         <section className="legal-card highlight">
