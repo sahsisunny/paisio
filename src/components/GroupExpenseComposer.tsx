@@ -679,8 +679,8 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xl,
     gap: 4,
   },
-  inlineChip: { borderWidth: 1, borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 5 },
-  pillChip: { borderWidth: 1, borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8 },
+  inlineChip: { borderWidth: 1, borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
+  pillChip: { borderWidth: 1, borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, alignItems: 'center', justifyContent: 'center' },
   metaCard: { borderRadius: RADII.lg, padding: SPACING.md, marginBottom: SPACING.md, ...CARD_SHADOW },
   ledgerToggleRow: {
     flexDirection: 'row',
@@ -724,5 +724,5 @@ const styles = StyleSheet.create({
   dialogBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
   dialogCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
   dateInput: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
-  saveDateBtn: { borderRadius: RADII.md, paddingVertical: 12, alignItems: 'center' },
+  saveDateBtn: { borderRadius: RADII.md, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1405,7 +1405,7 @@ const styles = StyleSheet.create({
   progressTrack: { height: 7, borderRadius: 4, marginTop: 6, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4 },
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, gap: SPACING.md },
-  pill: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 8 },
+  pill: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   footerNote: { textAlign: 'center', fontSize: 11, marginTop: SPACING.md, marginBottom: SPACING.lg },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
   modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },

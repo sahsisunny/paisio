@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   topBar: { flexDirection: 'row', padding: SPACING.lg, paddingBottom: SPACING.sm, gap: SPACING.sm },
   searchInput: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11 },
-  addBtn: { borderRadius: RADII.md, paddingHorizontal: SPACING.lg, justifyContent: 'center' },
+  addBtn: { borderRadius: RADII.md, paddingHorizontal: SPACING.lg, alignItems: 'center', justifyContent: 'center' },
   addBtnText: { fontWeight: '700', fontSize: 14 },
   filterBar: {
     flexDirection: 'row',

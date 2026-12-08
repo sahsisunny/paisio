@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
 import {
   buildPoliteReminderMessage,
@@ -188,28 +189,17 @@ export const LoansScreen: React.FC = () => {
       contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
     >
       {/* Sub-tabs */}
-      <View style={styles.subTabRow}>
-        {(['borrowed', 'lent', 'cards'] as LoanSubTab[]).map((tab) => {
-          const active = subTab === tab;
-          return (
-            <Pressable
-              key={tab}
-              onPress={() => setSubTab(tab)}
-              style={[
-                styles.subTab,
-                {
-                  backgroundColor: active ? palette.primary : palette.surface,
-                  borderColor: active ? palette.primary : palette.border,
-                },
-              ]}
-            >
-              <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '700', fontSize: 13 }}>
-                {t.loans[tab]}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <AnimatedSegmentedControl<LoanSubTab>
+        options={[
+          { value: 'borrowed', label: t.loans.borrowed },
+          { value: 'lent', label: t.loans.lent },
+          { value: 'cards', label: t.loans.cards },
+        ]}
+        value={subTab}
+        onChange={setSubTab}
+        palette={palette}
+        style={{ marginBottom: SPACING.md }}
+      />
 
       {subTab !== 'cards' ? (
         <>
@@ -494,87 +484,162 @@ export const LoansScreen: React.FC = () => {
         palette={palette}
         maxHeight="88%"
       >
-        <ScrollView contentContainerStyle={{ padding: SPACING.xl }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: SPACING.xl, paddingBottom: SPACING.xxl }}
+        >
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>
+            <Pressable
+              onPress={() => setNewLoanModal(false)}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: palette.surfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="close" size={18} color={palette.text} />
+            </Pressable>
+            <Text style={[styles.modalTitle, { color: palette.text, marginBottom: 0 }]}>
               {editingLoan ? 'Edit Loan' : t.loans.newLoan}
             </Text>
-            <Pressable onPress={() => setNewLoanModal(false)}>
-              <Text style={{ color: palette.primary, fontWeight: '700' }}>Close</Text>
+            <Pressable
+              onPress={handleCreateLoan}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: palette.primary,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="checkmark" size={18} color={palette.primaryText} />
             </Pressable>
           </View>
 
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Loan Name
+          </Text>
           <TextInput
             value={loanName}
             onChangeText={setLoanName}
-            placeholder="Loan Name (e.g. Home Loan, Lent to Ravi)"
+            placeholder="e.g. Home Loan, Lent to Ravi"
             placeholderTextColor={palette.textMuted}
             style={[styles.input, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]}
           />
+
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            {direction === 'lent' ? 'Borrower Name' : 'Lender / Bank Name'}
+          </Text>
           <TextInput
             value={counterparty}
             onChangeText={setCounterparty}
-            placeholder={direction === 'lent' ? 'Borrower Name' : 'Lender / Bank Name'}
+            placeholder={direction === 'lent' ? 'e.g. Ravi' : 'e.g. HDFC Bank'}
             placeholderTextColor={palette.textMuted}
             style={[styles.input, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]}
           />
+
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Principal Amount (₹)
+          </Text>
           <TextInput
             value={principalStr}
             onChangeText={setPrincipalStr}
-            placeholder="Principal Amount (₹) e.g. 500000 or 5L"
-            placeholderTextColor={palette.textMuted}
-            style={[styles.input, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]}
-          />
-          <View style={styles.rowBetween}>
-            <TextInput
-              value={rateStr}
-              onChangeText={setRateStr}
-              keyboardType="decimal-pad"
-              placeholder="Rate %"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.input, { flex: 1, marginRight: 8, backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]}
-            />
-            <Pressable
-              onPress={() => setRateUnit(rateUnit === 'per_annum' ? 'per_month' : 'per_annum')}
-              style={[styles.actionBtn, { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, paddingVertical: 12 }]}
-            >
-              <Text style={{ color: palette.text, fontWeight: '700' }}>
-                {rateUnit === 'per_annum' ? '% p.a.' : '% p.m.'}
-              </Text>
-            </Pressable>
-          </View>
-          <TextInput
-            value={tenureStr}
-            onChangeText={setTenureStr}
-            keyboardType="number-pad"
-            placeholder="Tenure (months)"
+            keyboardType="decimal-pad"
+            placeholder="e.g. 500000 or 5L"
             placeholderTextColor={palette.textMuted}
             style={[styles.input, { backgroundColor: palette.surface, color: palette.text, borderColor: palette.border }]}
           />
 
-          <View style={styles.subTabRow}>
-            {(['reducing', 'flat', 'zero'] as InterestMethod[]).map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => setMethod(m)}
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: SPACING.md }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+                Interest Rate
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TextInput
+                  value={rateStr}
+                  onChangeText={setRateStr}
+                  keyboardType="decimal-pad"
+                  placeholder="10"
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      flex: 1,
+                      height: 46,
+                      marginBottom: 0,
+                      backgroundColor: palette.surface,
+                      color: palette.text,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => setRateUnit(rateUnit === 'per_annum' ? 'per_month' : 'per_annum')}
+                  style={{
+                    height: 46,
+                    paddingHorizontal: 12,
+                    borderRadius: RADII.md,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    backgroundColor: palette.surfaceAlt,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+                    {rateUnit === 'per_annum' ? '% p.a.' : '% p.m.'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={{ width: 118 }}>
+              <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+                Tenure (Months)
+              </Text>
+              <TextInput
+                value={tenureStr}
+                onChangeText={setTenureStr}
+                keyboardType="number-pad"
+                placeholder="12"
+                placeholderTextColor={palette.textMuted}
                 style={[
-                  styles.subTab,
+                  styles.input,
                   {
-                    backgroundColor: method === m ? palette.primary : palette.surface,
+                    height: 46,
+                    marginBottom: 0,
+                    backgroundColor: palette.surface,
+                    color: palette.text,
                     borderColor: palette.border,
                   },
                 ]}
-              >
-                <Text style={{ color: method === m ? palette.primaryText : palette.text, fontWeight: '700', textTransform: 'capitalize' }}>
-                  {m}
-                </Text>
-              </Pressable>
-            ))}
+              />
+            </View>
           </View>
+
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Interest Calculation Method
+          </Text>
+          <AnimatedSegmentedControl<InterestMethod>
+            options={[
+              { value: 'reducing', label: 'Reducing' },
+              { value: 'flat', label: 'Flat' },
+              { value: 'zero', label: 'Zero' },
+            ]}
+            value={method}
+            onChange={setMethod}
+            palette={palette}
+            style={{ marginBottom: SPACING.md }}
+          />
 
           <Pressable
             onPress={handleCreateLoan}
-            style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 14 }]}
+            style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 4 }]}
           >
             <Text style={{ color: palette.primaryText, fontWeight: '700', fontSize: 15 }}>
               {editingLoan ? 'Save Changes' : 'Create Loan & Generate Schedule'}
@@ -590,15 +655,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xxxl },
   subTabRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
-  subTab: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingVertical: 10, alignItems: 'center' },
-  addLoanBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', marginBottom: SPACING.md },
+  subTab: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  addLoanBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
   card: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACING.sm },
   cardTitle: { ...TYPOGRAPHY.cardTitle },
   progressTrack: { height: 7, borderRadius: 4, marginVertical: SPACING.md, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4 },
   loanActions: { flexDirection: 'row', gap: SPACING.sm },
-  actionBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8 },
+  actionBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
   modalTitle: { fontSize: 18, fontWeight: '800', marginBottom: SPACING.sm },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
@@ -606,6 +671,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
   simBox: { borderRadius: RADII.md, padding: SPACING.md, marginBottom: SPACING.md },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm },
-  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center' },
+  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
 });
 

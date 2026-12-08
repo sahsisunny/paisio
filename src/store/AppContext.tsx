@@ -180,7 +180,13 @@ interface AppContextValue {
   importTransactionsBatch: (txs: Transaction[]) => Promise<number>;
 
   // P1-P3 actions
-  addGoal: (input: { name: string; emoji: string; targetMinor: number; targetDateISO?: string }) => Promise<void>;
+  addGoal: (input: {
+    name: string;
+    emoji: string;
+    targetMinor: number;
+    savedMinor?: number;
+    targetDateISO?: string;
+  }) => Promise<void>;
   contributeToGoal: (goalId: string, amountMinor: number) => Promise<void>;
   deleteGoal: (goalId: string) => Promise<void>;
   addAsset: (input: { name: string; kind: ManualAsset['kind']; valueMinor: number }) => Promise<void>;
@@ -993,13 +999,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --- P1-P3 Callbacks ---
 
   const addGoal = useCallback(
-    async (input: { name: string; emoji: string; targetMinor: number; targetDateISO?: string }) => {
+    async (input: {
+      name: string;
+      emoji: string;
+      targetMinor: number;
+      savedMinor?: number;
+      targetDateISO?: string;
+    }) => {
       const goal: SavingsGoal = {
         ...createSyncMetadata('goal'),
         name: input.name,
         emoji: input.emoji,
         targetMinor: input.targetMinor,
-        savedMinor: 0,
+        savedMinor: Math.max(0, input.savedMinor ?? 0),
         targetDateISO: input.targetDateISO,
       };
       await upsertEntity('goals', goal);
@@ -1011,8 +1023,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const contributeToGoal = useCallback(
     async (goalId: string, amountMinor: number) => {
       const target = goals.find((g) => g.id === goalId);
-      if (!target || amountMinor <= 0) return;
-      const updated = touchSyncMetadata({ ...target, savedMinor: target.savedMinor + amountMinor });
+      if (!target || amountMinor === 0) return;
+      const nextSaved = Math.max(0, target.savedMinor + amountMinor);
+      const updated = touchSyncMetadata({ ...target, savedMinor: nextSaved });
       await upsertEntity('goals', updated);
       setGoals((prev) => prev.map((g) => (g.id === goalId ? updated : g)));
     },

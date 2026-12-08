@@ -20,6 +20,7 @@ import {
   getCategoryIcon,
 } from '../theme/icons';
 import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
+import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 import { BottomDrawer } from './BottomDrawer';
 import { DateTimeField, formatDisplayTime } from './DateTimeField';
 import { GlassSurface } from './GlassSurface';
@@ -295,32 +296,20 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         contentContainerStyle={{ padding: SPACING.lg, paddingBottom: 24 }}
       >
             {/* Type Segmented Pills */}
-            <View style={[styles.typeTrack, { backgroundColor: palette.surfaceAlt }]}>
-              {(['expense', 'income', 'transfer', 'refund'] as TransactionType[]).map((tp) => {
-                const active = tp === entryType;
-                return (
-                  <Pressable
-                    key={tp}
-                    onPress={() => handleTypeSwitch(tp)}
-                    style={[
-                      styles.typeBtn,
-                      active && { backgroundColor: palette.surface, ...CARD_SHADOW },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: active ? palette.primary : palette.textMuted,
-                        fontWeight: '700',
-                        fontSize: 12,
-                        textTransform: 'capitalize',
-                      }}
-                    >
-                      {tp}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <AnimatedSegmentedControl<TransactionType>
+              options={[
+                { value: 'expense', label: 'Expense' },
+                { value: 'income', label: 'Income' },
+                { value: 'transfer', label: 'Transfer' },
+                { value: 'refund', label: 'Refund' },
+              ]}
+              value={entryType}
+              onChange={handleTypeSwitch}
+              palette={palette}
+              activeColor={palette.surface}
+              activeTextColor={palette.primary}
+              style={{ marginBottom: SPACING.md }}
+            />
 
             {/* Amount + Quick Amount Chips + Title */}
             <GlassSurface palette={palette} variant="card" style={styles.heroCard}>
@@ -792,12 +781,12 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 17, fontWeight: '800' },
   iconCircle: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
   typeTrack: { flexDirection: 'row', borderRadius: RADII.pill, padding: 3, marginBottom: SPACING.md },
-  typeBtn: { flex: 1, borderRadius: RADII.pill, paddingVertical: 8, alignItems: 'center' },
+  typeBtn: { flex: 1, borderRadius: RADII.pill, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   heroCard: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.lg, ...CARD_SHADOW },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   amountInput: { flex: 1, fontSize: 34, fontWeight: '800', paddingVertical: 4 },
   quickAmtRow: { flexDirection: 'row', gap: 8, marginTop: SPACING.sm, marginBottom: SPACING.md },
-  quickAmtChip: { borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 6 },
+  quickAmtChip: { borderRadius: RADII.pill, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   merchantInput: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: SPACING.md,
@@ -815,7 +804,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   inlineAddRow: { flexDirection: 'row', gap: 8, marginBottom: SPACING.md, alignItems: 'center' },
-  inlineAddBtn: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 10 },
+  inlineAddBtn: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   moreToggle: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -836,8 +825,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   saveActions: { gap: SPACING.sm, marginTop: SPACING.xs },
-  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center' },
-  secondaryBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', borderWidth: 1.5 },
+  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
+  secondaryBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   dialogBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
   dialogCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
   iconPickBox: { width: 40, height: 40, borderRadius: RADII.sm, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },

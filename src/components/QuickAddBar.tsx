@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', alignItems: 'center' },
   sparkle: { fontSize: 16, marginRight: SPACING.sm },
   input: { flex: 1, fontSize: 15, paddingVertical: 6 },
-  saveBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADII.sm, marginLeft: SPACING.sm },
+  saveBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADII.sm, marginLeft: SPACING.sm, alignItems: 'center', justifyContent: 'center' },
   saveBtnText: { fontSize: 13, fontWeight: '700' },
   previewRow: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: SPACING.sm, paddingTop: SPACING.sm },
   previewText: { fontSize: 13, fontWeight: '600' },

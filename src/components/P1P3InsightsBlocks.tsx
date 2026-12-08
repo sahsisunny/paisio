@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { BottomDrawer } from './BottomDrawer';
+import { DateTimeField } from './DateTimeField';
 import { formatMoney, parseMoneyInput } from '../domain/money';
 import {
   computeFullNetWorth,
@@ -17,7 +19,7 @@ import {
   detectSubscriptions,
   generateLocalSuggestions,
 } from '../domain/p2Features';
-import { AssetKind, LoanInstallment } from '../domain/types';
+import { AssetKind, LoanInstallment, SavingsGoal } from '../domain/types';
 import { LANGUAGE_LABELS, Language } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon } from '../theme/icons';
@@ -72,6 +74,17 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
   const [goalModal, setGoalModal] = useState(false);
   const [goalName, setGoalName] = useState('');
   const [goalTarget, setGoalTarget] = useState('');
+  const [goalInitialSaved, setGoalInitialSaved] = useState('');
+  const [goalHasDate, setGoalHasDate] = useState(false);
+  const [goalTargetDateISO, setGoalTargetDateISO] = useState(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 6);
+    return d.toISOString().slice(0, 10);
+  });
+
+  const [activeGoalForTx, setActiveGoalForTx] = useState<SavingsGoal | null>(null);
+  const [goalTxMode, setGoalTxMode] = useState<'add' | 'withdraw'>('add');
+  const [goalTxAmount, setGoalTxAmount] = useState('');
 
   const [assetModal, setAssetModal] = useState(false);
   const [assetName, setAssetName] = useState('');
@@ -160,42 +173,128 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
           </Pressable>
         </View>
         {goals.filter((g) => !g.isDeleted).length === 0 ? (
-          <Text style={{ color: palette.textMuted, fontSize: 12 }}>No savings goals yet.</Text>
+          <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>
+            Create a goal for your Emergency Fund, Trip, or Gadget and track monthly progress.
+          </Text>
         ) : (
           goals
             .filter((g) => !g.isDeleted)
             .map((g) => {
               const pct =
                 g.targetMinor > 0 ? Math.min(100, Math.round((g.savedMinor / g.targetMinor) * 100)) : 0;
+              const remaining = Math.max(0, g.targetMinor - g.savedMinor);
+              const reached = g.targetMinor > 0 && g.savedMinor >= g.targetMinor;
+              let monthlyPaceMinor: number | null = null;
+              if (g.targetDateISO && remaining > 0) {
+                const msLeft = new Date(g.targetDateISO).getTime() - Date.now();
+                const monthsLeft = Math.max(1, Math.ceil(msLeft / (30.4 * 86400000)));
+                monthlyPaceMinor = Math.ceil(remaining / monthsLeft);
+              }
               return (
-                <View key={g.id} style={{ marginTop: 10 }}>
+                <View
+                  key={g.id}
+                  style={{
+                    marginTop: 12,
+                    paddingTop: 10,
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: palette.border,
+                  }}
+                >
                   <View style={styles.rowBetween}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                      <Ionicons name="flag" size={15} color={palette.primary} />
-                      <Text style={{ color: palette.text, fontWeight: '600', flex: 1 }}>
-                        {g.name} ({pct}%)
+                      <Ionicons
+                        name={reached ? 'checkmark-circle' : 'flag'}
+                        size={16}
+                        color={reached ? palette.income : palette.primary}
+                      />
+                      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
+                        {g.name}
                       </Text>
+                      <View
+                        style={{
+                          paddingHorizontal: 6,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: reached ? palette.incomeSoft : palette.primarySoft,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: '800',
+                            color: reached ? palette.income : palette.primary,
+                          }}
+                        >
+                          {reached ? 'Reached!' : `${pct}%`}
+                        </Text>
+                      </View>
                     </View>
-                    <Pressable
-                      onPress={() => void contributeToGoal(g.id, 100000)}
-                      style={[styles.miniBtn, { backgroundColor: palette.primarySoft }]}
-                    >
-                      <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 11 }}>
-                        + ₹1,000
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => void deleteGoal(g.id)}
-                      style={[styles.miniBtn, { backgroundColor: palette.expenseSoft }]}
-                    >
-                      <Text style={{ color: palette.expense, fontWeight: '700', fontSize: 11 }}>
-                        Delete
-                      </Text>
-                    </Pressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Pressable
+                        onPress={() => {
+                          setActiveGoalForTx(g);
+                          setGoalTxMode('add');
+                          setGoalTxAmount('');
+                        }}
+                        style={[styles.miniBtn, { backgroundColor: palette.primarySoft }]}
+                      >
+                        <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 11 }}>
+                          + Update
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          Alert.alert('Delete Goal', `Remove "${g.name}"?`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Delete',
+                              style: 'destructive',
+                              onPress: () => void deleteGoal(g.id),
+                            },
+                          ])
+                        }
+                        style={{ padding: 4 }}
+                      >
+                        <Ionicons name="trash-outline" size={16} color={palette.expense} />
+                      </Pressable>
+                    </View>
                   </View>
-                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
-                    {formatMoney(g.savedMinor)} / {formatMoney(g.targetMinor)}
-                  </Text>
+
+                  {/* Visual Progress Bar */}
+                  <View
+                    style={{
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: palette.surfaceAlt,
+                      overflow: 'hidden',
+                      marginVertical: 8,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: `${pct}%`,
+                        height: '100%',
+                        borderRadius: 4,
+                        backgroundColor: reached ? palette.income : palette.primary,
+                      }}
+                    />
+                  </View>
+
+                  <View style={styles.rowBetween}>
+                    <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>
+                      {fmtDisp(g.savedMinor)} / {fmtDisp(g.targetMinor)}
+                    </Text>
+                    <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                      {reached ? 'Completed' : `${fmtDisp(remaining)} left`}
+                    </Text>
+                  </View>
+
+                  {g.targetDateISO ? (
+                    <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 3 }}>
+                      Target: {g.targetDateISO}
+                      {monthlyPaceMinor ? ` · ~${fmtDisp(monthlyPaceMinor)}/mo needed` : ''}
+                    </Text>
+                  ) : null}
                 </View>
               );
             })
@@ -236,44 +335,206 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
       </GlassSurface>
 
       {/* Goal & Asset Drawers */}
-      <BottomDrawer visible={goalModal} onClose={() => setGoalModal(false)} palette={palette} maxHeight="55%">
-        <View style={{ padding: SPACING.xl }}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>New Savings Goal</Text>
-            <TextInput
-              value={goalName}
-              onChangeText={setGoalName}
-              placeholder="Goal Name (e.g. Emergency Fund)"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.input, { color: palette.text, borderColor: palette.border }]}
+      <BottomDrawer visible={goalModal} onClose={() => setGoalModal(false)} palette={palette} maxHeight="80%">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.xl }}>
+          <Text style={[styles.sectionTitle, { color: palette.text, marginBottom: 8 }]}>
+            New Savings Goal
+          </Text>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            {['Emergency Fund', 'Vacation', 'Bike / Car', 'Gadget', 'Home'].map((preset) => (
+              <Pressable
+                key={preset}
+                onPress={() => setGoalName(preset)}
+                style={[
+                  styles.pill,
+                  {
+                    marginRight: 6,
+                    backgroundColor: goalName === preset ? palette.primary : palette.surfaceAlt,
+                  },
+                ]}
+              >
+                <Text style={{ color: goalName === preset ? palette.primaryText : palette.text, fontSize: 12 }}>
+                  {preset}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          <TextInput
+            value={goalName}
+            onChangeText={setGoalName}
+            placeholder="Goal Name (e.g. Emergency Fund)"
+            placeholderTextColor={palette.textMuted}
+            style={[styles.input, { color: palette.text, borderColor: palette.border }]}
+          />
+          <TextInput
+            value={goalTarget}
+            onChangeText={setGoalTarget}
+            placeholder="Target Amount (₹)"
+            keyboardType="decimal-pad"
+            placeholderTextColor={palette.textMuted}
+            style={[styles.input, { color: palette.text, borderColor: palette.border }]}
+          />
+          <TextInput
+            value={goalInitialSaved}
+            onChangeText={setGoalInitialSaved}
+            placeholder="Already Saved (₹) — optional"
+            keyboardType="decimal-pad"
+            placeholderTextColor={palette.textMuted}
+            style={[styles.input, { color: palette.text, borderColor: palette.border }]}
+          />
+
+          <View style={[styles.rowBetween, { marginBottom: 8 }]}>
+            <Text style={{ color: palette.text, fontSize: 13, fontWeight: '600' }}>
+              Set Target Date
+            </Text>
+            <Switch
+              value={goalHasDate}
+              onValueChange={setGoalHasDate}
+              trackColor={{ false: palette.border, true: palette.primary }}
             />
+          </View>
+          {goalHasDate ? (
+            <DateTimeField
+              mode="date"
+              value={goalTargetDateISO}
+              onChange={setGoalTargetDateISO}
+              palette={palette}
+              label="Target Date"
+            />
+          ) : null}
+
+          <View style={styles.modalBtns}>
+            <Pressable onPress={() => setGoalModal(false)} style={{ padding: 10 }}>
+              <Text style={{ color: palette.textMuted }}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={async () => {
+                const targetMinor = parseMoneyInput(goalTarget);
+                const savedMinor = parseMoneyInput(goalInitialSaved) ?? 0;
+                if (goalName.trim() && targetMinor) {
+                  await addGoal({
+                    name: goalName.trim(),
+                    emoji: '🎯',
+                    targetMinor,
+                    savedMinor,
+                    targetDateISO: goalHasDate ? goalTargetDateISO : undefined,
+                  });
+                  setGoalName('');
+                  setGoalTarget('');
+                  setGoalInitialSaved('');
+                  setGoalHasDate(false);
+                  setGoalModal(false);
+                }
+              }}
+              style={[styles.pill, { backgroundColor: palette.primary }]}
+            >
+              <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save Goal</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </BottomDrawer>
+
+      {/* Update Goal Contribution / Withdraw Drawer */}
+      <BottomDrawer
+        visible={Boolean(activeGoalForTx)}
+        onClose={() => setActiveGoalForTx(null)}
+        palette={palette}
+        maxHeight="65%"
+      >
+        {activeGoalForTx ? (
+          <View style={{ padding: SPACING.xl }}>
+            <Text style={[styles.sectionTitle, { color: palette.text, marginBottom: 4 }]}>
+              {activeGoalForTx.name}
+            </Text>
+            <Text style={{ color: palette.textMuted, fontSize: 12, marginBottom: 12 }}>
+              Saved: {fmtDisp(activeGoalForTx.savedMinor)} of {fmtDisp(activeGoalForTx.targetMinor)}
+            </Text>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              {(['add', 'withdraw'] as const).map((m) => (
+                <Pressable
+                  key={m}
+                  onPress={() => setGoalTxMode(m)}
+                  style={[
+                    styles.pill,
+                    {
+                      flex: 1,
+                      alignItems: 'center',
+                      backgroundColor:
+                        goalTxMode === m
+                          ? m === 'add'
+                            ? palette.primary
+                            : palette.expense
+                          : palette.surfaceAlt,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: goalTxMode === m ? '#FFFFFF' : palette.text,
+                      fontWeight: '700',
+                      fontSize: 13,
+                    }}
+                  >
+                    {m === 'add' ? '+ Add Savings' : '− Withdraw'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              {[500, 1000, 5000].map((amt) => (
+                <Pressable
+                  key={amt}
+                  onPress={() => setGoalTxAmount(String(amt))}
+                  style={[styles.pill, { backgroundColor: palette.surfaceAlt }]}
+                >
+                  <Text style={{ color: palette.text, fontWeight: '600', fontSize: 12 }}>
+                    ₹{amt.toLocaleString('en-IN')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
             <TextInput
-              value={goalTarget}
-              onChangeText={setGoalTarget}
-              placeholder="Target Amount (₹)"
+              value={goalTxAmount}
+              onChangeText={setGoalTxAmount}
+              placeholder="Amount (₹)"
               keyboardType="decimal-pad"
               placeholderTextColor={palette.textMuted}
               style={[styles.input, { color: palette.text, borderColor: palette.border }]}
             />
+
             <View style={styles.modalBtns}>
-              <Pressable onPress={() => setGoalModal(false)} style={{ padding: 10 }}>
+              <Pressable onPress={() => setActiveGoalForTx(null)} style={{ padding: 10 }}>
                 <Text style={{ color: palette.textMuted }}>Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={async () => {
-                  const targetMinor = parseMoneyInput(goalTarget);
-                  if (goalName.trim() && targetMinor) {
-                    await addGoal({ name: goalName.trim(), emoji: '🎯', targetMinor });
-                    setGoalName('');
-                    setGoalTarget('');
-                    setGoalModal(false);
+                  const minor = parseMoneyInput(goalTxAmount);
+                  if (minor && minor > 0) {
+                    await contributeToGoal(
+                      activeGoalForTx.id,
+                      goalTxMode === 'add' ? minor : -minor
+                    );
+                    setActiveGoalForTx(null);
+                    setGoalTxAmount('');
                   }
                 }}
-                style={[styles.pill, { backgroundColor: palette.primary }]}
+                style={[
+                  styles.pill,
+                  { backgroundColor: goalTxMode === 'add' ? palette.primary : palette.expense },
+                ]}
               >
-                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Save</Text>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+                  {goalTxMode === 'add' ? 'Add Money' : 'Withdraw'}
+                </Text>
               </Pressable>
             </View>
-        </View>
+          </View>
+        ) : null}
       </BottomDrawer>
 
       <BottomDrawer visible={assetModal} onClose={() => setAssetModal(false)} palette={palette} maxHeight="65%">
@@ -509,8 +770,8 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
     gap: SPACING.sm,
   },
-  pill: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 7 },
-  miniBtn: { borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 6 },
+  pill: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
+  miniBtn: { borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   tipBox: { borderRadius: RADII.md, padding: SPACING.md, marginBottom: SPACING.sm },
   settingRow: {
     flexDirection: 'row',

@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
   cardSub: { ...TYPOGRAPHY.caption, marginTop: 3 },
   dupWarn: { fontSize: 11, fontWeight: '700', marginTop: SPACING.xs },
   propBtns: { flexDirection: 'row', gap: SPACING.xs },
-  smallBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8 },
+  smallBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   smallBtnText: { fontSize: 12, fontWeight: '700' },
   modalBackdrop: {
     flex: 1,
