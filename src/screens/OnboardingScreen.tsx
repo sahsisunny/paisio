@@ -1,5 +1,6 @@
+import * as Notifications from 'expo-notifications';
 import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassSurface } from '../components/GlassSurface';
 import { useT } from '../i18n/translations';
@@ -10,6 +11,22 @@ export const OnboardingScreen: React.FC = () => {
   const { settings, updateSettings, completeOnboarding } = useAppStore();
   const palette = useThemePalette(settings.themeMode);
   const t = useT(settings.language);
+
+  const handleGetStarted = async () => {
+    if (Platform.OS !== 'web') {
+      try {
+        const { status } = await Notifications.getPermissionsAsync();
+        if (status !== 'granted') {
+          await Notifications.requestPermissionsAsync({
+            ios: { allowAlert: true, allowBadge: true, allowSound: true },
+          });
+        }
+      } catch {
+        // Non-blocking if notifications are unavailable
+      }
+    }
+    await completeOnboarding();
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]} edges={['top', 'bottom']}>
@@ -40,25 +57,12 @@ export const OnboardingScreen: React.FC = () => {
 
       <View style={styles.actions}>
         <Pressable
-          onPress={() => completeOnboarding(true)}
+          onPress={() => void handleGetStarted()}
           style={[styles.primaryBtn, { backgroundColor: palette.primary }]}
           accessibilityRole="button"
         >
           <Text style={[styles.primaryBtnText, { color: palette.primaryText }]}>
-            {t.onboarding.startSample}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => completeOnboarding(false)}
-          style={[
-            styles.secondaryBtn,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.secondaryBtnText, { color: palette.text }]}>
-            {t.onboarding.startFresh}
+            {t.onboarding.getStarted}
           </Text>
         </Pressable>
 
@@ -94,7 +98,5 @@ const styles = StyleSheet.create({
   actions: { gap: SPACING.md, marginBottom: SPACING.md },
   primaryBtn: { borderRadius: RADII.md, paddingVertical: 16, alignItems: 'center' },
   primaryBtnText: { fontSize: 16, fontWeight: '700' },
-  secondaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center', borderWidth: 1 },
-  secondaryBtnText: { fontSize: 15, fontWeight: '600' },
 });
 

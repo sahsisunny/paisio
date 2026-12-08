@@ -40,7 +40,7 @@ const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
       },
       {
         heading: '5. Contact & Privacy Requests',
-        body: 'For any privacy questions, contact Sunny Sahsi at sahsoisunny@gmail.com or visit sunnysahsi.com.',
+        body: 'For any privacy questions, contact Sunny Sahsi at sahsisunny@gmail.com or visit sunnysahsi.com.',
       },
     ],
   },
@@ -94,7 +94,7 @@ const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
     sections: [
       {
         heading: 'Application Details',
-        body: '• App Name: Paisio\n• Version: 1.0.0\n• Package ID: com.paisio.app\n• Developer: Sunny Sahsi',
+        body: '• App Name: Paisio\n• Version: 1.0.0\n• Package ID: com.paisio.app\n• Developer: Sunny Sahsi\n• Repository: github.com/sahsisunny/paisio',
       },
       {
         heading: 'Core Open Source Libraries',
@@ -144,9 +144,23 @@ export const LegalDocModal: React.FC<LegalDocModalProps> = ({ docId, onClose, pa
               </View>
             ))}
 
+            {docId === 'licenses' ? (
+              <Pressable
+                onPress={() =>
+                  void Linking.openURL('https://github.com/sahsisunny/paisio').catch(() => {})
+                }
+                style={[styles.contactBtn, { borderColor: palette.primary, backgroundColor: palette.primarySoft }]}
+              >
+                <Ionicons name="logo-github" size={16} color={palette.primary} />
+                <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
+                  View Source on GitHub (sahsisunny/paisio)
+                </Text>
+              </Pressable>
+            ) : null}
+
             <Pressable
               onPress={() =>
-                void Linking.openURL('mailto:sahsoisunny@gmail.com?subject=Paisio%20Legal%20Inquiry').catch(
+                void Linking.openURL('mailto:sahsisunny@gmail.com?subject=Paisio%20Legal%20Inquiry').catch(
                   () => { }
                 )
               }
@@ -154,7 +168,7 @@ export const LegalDocModal: React.FC<LegalDocModalProps> = ({ docId, onClose, pa
             >
               <Ionicons name="mail-outline" size={16} color={palette.primary} />
               <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
-                Contact Developer (sahsoisunny@gmail.com)
+                Contact Developer (sahsisunny@gmail.com)
               </Text>
             </Pressable>
           </ScrollView>

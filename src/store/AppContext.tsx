@@ -79,7 +79,7 @@ interface AppContextValue {
   assets: ManualAsset[];
   rules: CategorizationRule[];
 
-  completeOnboarding: (withSampleData: boolean) => Promise<void>;
+  completeOnboarding: () => Promise<void>;
   updateSettings: (patch: Partial<AppSettingsState>) => Promise<void>;
 
   addAccount: (input: Omit<Account, keyof ReturnType<typeof createSyncMetadata>>) => Promise<Account>;
@@ -257,13 +257,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  const completeOnboarding = useCallback(async (withSampleData: boolean) => {
+  const completeOnboarding = useCallback(async () => {
     const starterAccounts: Account[] = [
       {
         ...createSyncMetadata('acc'),
-        name: 'HDFC Bank',
+        name: 'Bank Account',
         type: 'bank',
-        balanceMinor: withSampleData ? 14500000 : 0,
+        balanceMinor: 0,
         currency: 'INR',
         emoji: '🏦',
         color: '#0F766E',
@@ -273,7 +273,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...createSyncMetadata('acc'),
         name: 'Cash Wallet',
         type: 'cash',
-        balanceMinor: withSampleData ? 450000 : 0,
+        balanceMinor: 0,
         currency: 'INR',
         emoji: '💵',
         color: '#16A34A',
@@ -281,9 +281,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       {
         ...createSyncMetadata('acc'),
-        name: 'UPI Lite',
+        name: 'UPI Wallet',
         type: 'upi_wallet',
-        balanceMinor: withSampleData ? 180000 : 0,
+        balanceMinor: 0,
         currency: 'INR',
         emoji: '📱',
         color: '#2563EB',
@@ -291,204 +291,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     ];
 
-    if (withSampleData) {
-      const ccAccount: Account = {
-        ...createSyncMetadata('acc'),
-        name: 'ICICI Amazon Pay CC',
-        type: 'credit_card',
-        balanceMinor: -1245000,
-        creditLimitMinor: 15000000,
-        billingDay: 18,
-        dueDay: 5,
-        minimumDueMinor: 65000,
-        statementBalanceMinor: 1245000,
-        currency: 'INR',
-        emoji: '💳',
-        color: '#7C3AED',
-        isArchived: false,
-      };
-      starterAccounts.push(ccAccount);
-    }
-
     await replaceCollection('accounts', starterAccounts);
     await replaceCollection('categories', DEFAULT_CATEGORIES);
     setAccounts(starterAccounts);
     setCategories(DEFAULT_CATEGORIES);
-
-    if (withSampleData) {
-      const today = new Date().toISOString().slice(0, 10);
-      const bankId = starterAccounts[0].id;
-      const cashId = starterAccounts[1].id;
-      const upiId = starterAccounts[2].id;
-
-      const sampleTxs: Transaction[] = [
-        {
-          ...createSyncMetadata('tx'),
-          type: 'income',
-          amountMinor: 9500000,
-          currency: 'INR',
-          accountId: bankId,
-          categoryId: 'cat_salary',
-          merchant: 'TechCorp India',
-          note: 'Monthly salary',
-          tags: ['salary'],
-          dateISO: today,
-          paymentRail: 'neft_imps',
-          source: 'manual',
-        },
-        {
-          ...createSyncMetadata('tx'),
-          type: 'expense',
-          amountMinor: 34000,
-          currency: 'INR',
-          accountId: upiId,
-          categoryId: 'cat_transport',
-          merchant: 'Uber',
-          note: 'Office commute',
-          tags: ['commute'],
-          dateISO: today,
-          paymentRail: 'upi',
-          source: 'quick_add',
-        },
-        {
-          ...createSyncMetadata('tx'),
-          type: 'expense',
-          amountMinor: 185000,
-          currency: 'INR',
-          accountId: bankId,
-          categoryId: 'cat_groceries',
-          merchant: 'Blinkit',
-          note: 'Weekly groceries',
-          tags: ['home'],
-          dateISO: today,
-          paymentRail: 'upi',
-          source: 'manual',
-        },
-        {
-          ...createSyncMetadata('tx'),
-          type: 'expense',
-          amountMinor: 4000,
-          currency: 'INR',
-          accountId: cashId,
-          categoryId: 'cat_food',
-          merchant: 'Chai Tapri',
-          note: 'Evening tea',
-          tags: [],
-          dateISO: today,
-          paymentRail: 'cash',
-          source: 'quick_add',
-        },
-      ];
-
-      const sampleGroup: Group = {
-        ...createSyncMetadata('grp'),
-        name: 'Goa Trip',
-        emoji: '🏖️',
-        category: 'trip',
-        defaultSplitMethod: 'equal',
-        members: [
-          { id: 'mem_self', name: 'You', isSelf: true },
-          { id: 'mem_rahul', name: 'Rahul', isSelf: false },
-          { id: 'mem_priya', name: 'Priya', isSelf: false },
-        ],
-      };
-
-      const sampleGroupExpense: GroupExpense = {
-        ...createSyncMetadata('gexp'),
-        groupId: sampleGroup.id,
-        title: 'Beach Shack Dinner',
-        totalMinor: 360000,
-        currency: 'INR',
-        paidByMemberId: 'mem_self',
-        splitMethod: 'equal',
-        shares: calculateSplitShares(360000, 'equal', [
-          { memberId: 'mem_self' },
-          { memberId: 'mem_rahul' },
-          { memberId: 'mem_priya' },
-        ]),
-        dateISO: today,
-        categoryId: 'cat_food',
-      };
-
-      const sampleLoan: Loan = {
-        ...createSyncMetadata('loan'),
-        name: 'Car Loan — HDFC',
-        direction: 'borrowed',
-        kind: 'car',
-        counterpartyName: 'HDFC Bank',
-        principalMinor: 50000000,
-        interestRatePct: 9.2,
-        rateUnit: 'per_annum',
-        interestMethod: 'reducing',
-        tenureMonths: 36,
-        startDateISO: today,
-        emiDayOfMonth: 5,
-        accountId: bankId,
-        reminderEnabled: true,
-        status: 'active',
-        currency: 'INR',
-      };
-      const sampleInsts = generateLoanSchedule(sampleLoan, today);
-
-      const sampleLent: Loan = {
-        ...createSyncMetadata('loan'),
-        name: 'Lent to Amit',
-        direction: 'lent',
-        kind: 'informal',
-        counterpartyName: 'Amit',
-        principalMinor: 1000000,
-        interestRatePct: 0,
-        rateUnit: 'per_month',
-        interestMethod: 'zero',
-        tenureMonths: 2,
-        startDateISO: today,
-        emiDayOfMonth: 10,
-        accountId: bankId,
-        reminderEnabled: true,
-        status: 'active',
-        currency: 'INR',
-      };
-      const sampleLentInsts = generateLoanSchedule(sampleLent, today);
-
-      const sampleBudget: Budget = {
-        ...createSyncMetadata('bud'),
-        categoryId: 'cat_food',
-        limitMinor: 800000,
-        period: 'monthly',
-        alertThresholdPct: 80,
-      };
-
-      const sampleRecurring: RecurringItem = {
-        ...createSyncMetadata('rec'),
-        title: 'House Rent',
-        type: 'expense',
-        amountMinor: 2200000,
-        accountId: bankId,
-        categoryId: 'cat_rent',
-        frequency: 'monthly',
-        nextDueDateISO: today,
-        autoCreateDraft: true,
-        isActive: true,
-      };
-
-      await Promise.all([
-        replaceCollection('transactions', sampleTxs),
-        replaceCollection('groups', [sampleGroup]),
-        replaceCollection('groupExpenses', [sampleGroupExpense]),
-        replaceCollection('loans', [sampleLoan, sampleLent]),
-        replaceCollection('loanInstallments', [...sampleInsts, ...sampleLentInsts]),
-        replaceCollection('budgets', [sampleBudget]),
-        replaceCollection('recurringItems', [sampleRecurring]),
-      ]);
-
-      setTransactions(sampleTxs);
-      setGroups([sampleGroup]);
-      setGroupExpenses([sampleGroupExpense]);
-      setLoans([sampleLoan, sampleLent]);
-      setLoanInstallments([...sampleInsts, ...sampleLentInsts]);
-      setBudgets([sampleBudget]);
-      setRecurringItems([sampleRecurring]);
-    }
 
     await updateSettings({ onboardingCompleted: true });
   }, [updateSettings]);

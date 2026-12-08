@@ -255,32 +255,46 @@ export const InsightsScreen: React.FC = () => {
   };
 
   const handleImportCsv = async () => {
-    const res = await pickDocumentSafe({ type: ['text/csv', 'text/plain', '*/*'] });
+    const res = await pickDocumentSafe({
+      type: ['text/csv', 'text/comma-separated-values', 'public.comma-separated-values-text', 'text/plain'],
+      copyToCacheDirectory: true,
+    });
     if (!res || res.canceled || !res.assets?.[0]) return;
-    const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
-    const defaultAcc = accounts[0]?.id ?? '';
-    const preview = parseCsvImport(text, defaultAcc);
-    Alert.alert(
-      'CSV Import Preview',
-      `Found ${preview.validTransactions.length} valid rows (${preview.skippedRows} skipped). Import now?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Import',
-          onPress: async () => {
-            const count = await importTransactionsBatch(preview.validTransactions);
-            Alert.alert('Imported', `${count} transactions added.`);
+    try {
+      const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
+      const defaultAcc = accounts[0]?.id ?? '';
+      const preview = parseCsvImport(text, defaultAcc);
+      if (preview.validTransactions.length === 0) {
+        Alert.alert(
+          'No Valid Rows Found',
+          preview.errors[0] ?? `Checked CSV (${preview.skippedRows} rows skipped).`
+        );
+        return;
+      }
+      Alert.alert(
+        'CSV Import Preview',
+        `Found ${preview.validTransactions.length} valid rows (${preview.skippedRows} skipped). Import now?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Import',
+            onPress: async () => {
+              const count = await importTransactionsBatch(preview.validTransactions);
+              Alert.alert('Imported', `${count} transactions added.`);
+            },
           },
-        },
-      ]
-    );
+        ]
+      );
+    } catch (err) {
+      Alert.alert('CSV Import Failed', err instanceof Error ? err.message : 'Could not read CSV file.');
+    }
   };
 
   const handlePickRestoreFile = async () => {
-    const res = await pickDocumentSafe({ type: ['*/*'] });
+    const res = await pickDocumentSafe({ type: ['*/*'], copyToCacheDirectory: true });
     if (!res || res.canceled || !res.assets?.[0]) return;
-    const raw = await FileSystem.readAsStringAsync(res.assets[0].uri);
     try {
+      const raw = await FileSystem.readAsStringAsync(res.assets[0].uri);
       const parsed = JSON.parse(raw);
       if (parsed.format === 'paisio-encrypted-v1') {
         setPassphraseModal({ mode: 'restore', rawEnvelope: parsed });

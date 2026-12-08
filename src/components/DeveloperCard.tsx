@@ -15,7 +15,7 @@ const LINKS = [
   {
     label: 'Contact',
     icon: 'mail-outline' as const,
-    url: 'mailto:sahsoisunny@gmail.com?subject=Paisio%20App%20Support',
+    url: 'mailto:sahsisunny@gmail.com?subject=Paisio%20App%20Support',
   },
 ];
 

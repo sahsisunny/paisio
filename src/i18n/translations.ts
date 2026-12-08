@@ -26,8 +26,7 @@ export const TRANSLATIONS = {
       bullet1: 'One unified ledger — EMI principal and settlements never inflate spending',
       bullet2: 'Works 100% offline with encrypted local & shareable backups',
       bullet3: 'Open CSV & JSON export so your data is never held hostage',
-      startSample: 'Explore with Sample Data',
-      startFresh: 'Start Fresh (Empty Ledger)',
+      getStarted: 'Get Started',
     },
     home: {
       netWorth: 'Net Worth',
@@ -157,8 +156,7 @@ export const TRANSLATIONS = {
       bullet1: 'एक एकीकृत खाता — ईएमआई मूलधन और निपटान कभी खर्च में नहीं जुड़ते',
       bullet2: 'एन्क्रिप्टेड स्थानीय बैकअप के साथ 100% ऑफ़लाइन काम करता है',
       bullet3: 'खुला CSV और JSON निर्यात ताकि आपका डेटा हमेशा आपके पास रहे',
-      startSample: 'नमूना डेटा के साथ देखें',
-      startFresh: 'नए सिरे से शुरू करें',
+      getStarted: 'शुरू करें',
     },
     home: {
       netWorth: 'कुल संपत्ति (Net Worth)',

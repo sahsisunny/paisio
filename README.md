@@ -1,10 +1,10 @@
 # Paisio — Expenses, Groups & Loan Manager
 
-> **One private, local-first place to record your money, split costs with people, and stay on top of every loan, EMI, and amount owed.** Built with React Native (Expo SDK 58 + TypeScript) for **iOS** and **Android**.
+> **One private, offline-first place to record your money, split costs with people, and stay on top of every loan, EMI, and amount owed.** Built with React Native (Expo SDK 58 + Expo Router + TypeScript) for **iOS** and **Android**.
 
 ---
 
-## Sample Screenshots
+## Screenshots
 
 | Home & Quick-Add (iOS Liquid Glass) | Groups & Loans Manager |
 | :---: | :---: |
@@ -16,7 +16,7 @@
 
 ### 1. Unified Personal Ledger
 - **One Accounting Truth:** Expense, Income, Transfer, Refund, Adjustment, EMI Principal, EMI Interest, and Group Settlement types. Principal repayments and group settlements **never** inflate spending or income.
-- **Past & Future Entries:** Quick date chips (`Yesterday`, `Today`, `Tomorrow`, `+7 Days`, `+1 Month`) plus custom `YYYY-MM-DD` scheduling and `Future` / `Past` ledger filters.
+- **Native Date & Time Pickers:** Cross-platform native date & time selectors (`@react-native-community/datetimepicker`) respecting your device's 12h/24h clock format, plus quick chips (`Yesterday`, `Today`, `Tomorrow`, `+7 Days`, `Now`) and `Future` / `Past` ledger filters.
 - **Natural-Language Quick-Add:** On-device deterministic parser supporting entries like `"chai 25 cash"`, `"uber 340 upi #travel"`, `"flight 4500 tomorrow"`, and `"dinner 1200 split with Rahul Priya"`.
 - **Full Edit & Delete:** Tap any entry to edit details or delete with automatic account balance reversal.
 - **Auto-Categorization Rules:** Custom merchant keyword rules for automatic category & tag assignment.
@@ -33,20 +33,19 @@
 - **Debt-to-Income (DTI) & Strategies:** Live DTI ratio plus **Avalanche vs Snowball** payoff comparison.
 - **Polite Reminders & Credit Cards:** Respectful, non-shaming reminder sharing (English & Hindi) and credit card limit/utilization tracking.
 
-### 4. Insights, Goals & Local-First Backups
-- **Cash Flow & Category Breakdown:** Tap any total to "Explain this number" with the exact contributing transactions and accounting rules.
-- **Full Net Worth & Multi-Currency:** Includes liquid accounts, loans, credit cards, and manual assets (Mutual Funds, Gold, EPF/PPF, Real Estate) convertible across `INR`, `USD`, `EUR`, `GBP`, `AED`, and `SGD`.
-- **Budgets, Savings Goals & Subscriptions:** Monthly category budgets, savings goal progress tracking, and local recurring subscription detection.
-- **Portable Encrypted Backups:** Passphrase-encrypted `.paisio` backups (with printable recovery key), open JSON export/restore, CSV export/import with preview, HTML statement export, and HLC sync-delta bundles.
-- **Security & Languages:** Native **Apple Face ID / Touch ID** & **Android Biometrics** (`expo-local-authentication`), balance masking, iOS native Liquid Glass (`expo-glass-effect` + `expo-blur`), and 6 languages (English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা).
+### 4. Full Analytics, Backups & Store Compliance
+- **Daily, Weekly, Monthly & All-Time Analytics:** Interactive category breakdown donut charts, income vs. expense bar charts, net worth tracking (liquid accounts, loans, credit cards, manual assets), and tap-to-explain transaction drilldowns.
+- **Multi-Currency Display:** Convert views across `INR`, `USD`, `EUR`, `GBP`, `AED`, and `SGD`.
+- **Portable Encrypted Backups:** Passphrase-encrypted `.paisio` backups (with printable recovery key), JSON export/restore, CSV export/import with preview, and HTML statement export.
+- **Security, Languages & Legal:** Native **Apple Face ID / Touch ID** & **Android Biometrics**, balance masking, iOS native Liquid Glass (`expo-glass-effect` + `expo-blur`), 6 languages (English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা), and built-in **Privacy Policy**, **Terms & Conditions**, **Data Safety & Permissions**, and **Open Source & App Info** pages.
 
 ---
 
 ## Tech Stack
 
-- **Framework:** React Native `0.88.1` · Expo SDK `~58.1.1` · TypeScript `~6.0.3`
+- **Framework:** React Native `0.88.1` · Expo SDK `~58.1.1` · Expo Router `~58.0.34` · TypeScript `~6.0.3`
 - **Local Storage:** `expo-sqlite` (WAL mode + versioned migrations) & `expo-secure-store`
-- **Native Capabilities:** `expo-local-authentication`, `expo-glass-effect`, `expo-blur`, `expo-file-system`, `expo-sharing`, `expo-document-picker`, `expo-notifications`
+- **Native Capabilities:** `expo-local-authentication`, `expo-glass-effect`, `expo-blur`, `expo-file-system`, `expo-sharing`, `expo-document-picker`, `expo-notifications`, `@react-native-community/datetimepicker`, `react-native-svg`
 - **Testing:** Jest + `ts-jest`
 
 ---
@@ -57,16 +56,33 @@
 # 1. Install dependencies
 npm install
 
-# 2. Typecheck & run unit/integration tests
+# 2. Typecheck, lint & run unit/integration tests
 npx tsc --noEmit
 npm test
 
 # 3. Start Expo dev server
 npx expo start
 
-# 4. Run native iOS / Android builds (recommended for Liquid Glass & Biometrics)
+# 4. Run native iOS / Android builds locally
 npx expo run:ios
 npx expo run:android
+```
+
+---
+
+## Production Builds (EAS)
+
+`eas.json` is configured for both sideloadable Android APKs and store releases:
+
+```bash
+# Direct installable Android APK (for testing / distribution)
+npx eas-cli@latest build --platform android --profile preview
+
+# Google Play Store (.aab)
+npx eas-cli@latest build --platform android --profile production
+
+# Apple App Store (.ipa)
+npx eas-cli@latest build --platform ios --profile production
 ```
 
 ---
@@ -74,4 +90,5 @@ npx expo run:android
 ## Developer
 
 **Sunny Sahsi**  
-Website: [sunnysahsi.com](https://sunnysahsi.com) · GitHub: [@sahsisunny](https://github.com/sahsisunny)
+Website: [sunnysahsi.com](https://sunnysahsi.com) · GitHub: [@sahsisunny](https://github.com/sahsisunny) · Email: [sahsisunny@gmail.com](mailto:sahsisunny@gmail.com)  
+Repository: [github.com/sahsisunny/paisio](https://github.com/sahsisunny/paisio)
