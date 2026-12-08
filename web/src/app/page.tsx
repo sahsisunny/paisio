@@ -1,8 +1,6 @@
 import { InteractivePreview } from '@/components/InteractivePreview';
 import { SiteShell } from '@/components/SiteShell';
 
-export const dynamic = 'force-dynamic';
-
 interface ReleaseInfo {
   tag: string;
   apkUrl: string;
