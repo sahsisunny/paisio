@@ -90,11 +90,11 @@ const LEGAL_DOCS: Record<LegalDocId, LegalDocument> = {
   },
   licenses: {
     title: 'Open Source & App Info',
-    subtitle: 'Paisio v1.0.0 · Package: com.paisio.app',
+    subtitle: 'Paisio v1.1.0 · Package: com.paisio.app',
     sections: [
       {
         heading: 'Application Details',
-        body: '• App Name: Paisio\n• Version: 1.0.0\n• Package ID: com.paisio.app\n• Developer: Sunny Sahsi\n• Repository: github.com/sahsisunny/paisio',
+        body: '• App Name: Paisio\n• Version: 1.1.0\n• Package ID: com.paisio.app\n• Developer: Sunny Sahsi\n• Website: paisio.sunnysahsi.com\n• Repository: github.com/sahsisunny/paisio',
       },
       {
         heading: 'Core Open Source Libraries',
@@ -145,17 +145,30 @@ export const LegalDocModal: React.FC<LegalDocModalProps> = ({ docId, onClose, pa
             ))}
 
             {docId === 'licenses' ? (
-              <Pressable
-                onPress={() =>
-                  void Linking.openURL('https://github.com/sahsisunny/paisio').catch(() => {})
-                }
-                style={[styles.contactBtn, { borderColor: palette.primary, backgroundColor: palette.primarySoft }]}
-              >
-                <Ionicons name="logo-github" size={16} color={palette.primary} />
-                <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
-                  View Source on GitHub (sahsisunny/paisio)
-                </Text>
-              </Pressable>
+              <>
+                <Pressable
+                  onPress={() =>
+                    void Linking.openURL('https://paisio.sunnysahsi.com').catch(() => {})
+                  }
+                  style={[styles.contactBtn, { borderColor: palette.primary, backgroundColor: palette.primarySoft }]}
+                >
+                  <Ionicons name="globe-outline" size={16} color={palette.primary} />
+                  <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
+                    Visit Website (paisio.sunnysahsi.com)
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    void Linking.openURL('https://github.com/sahsisunny/paisio').catch(() => {})
+                  }
+                  style={[styles.contactBtn, { borderColor: palette.border, backgroundColor: palette.surface }]}
+                >
+                  <Ionicons name="logo-github" size={16} color={palette.text} />
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
+                    View Source on GitHub (sahsisunny/paisio)
+                  </Text>
+                </Pressable>
+              </>
             ) : null}
 
             <Pressable

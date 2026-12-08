@@ -585,10 +585,10 @@ export const OnboardingScreen: React.FC = () => {
           </Pressable>
         </Animated.View>
 
-        <Pressable onPress={() => void Linking.openURL('https://sunnysahsi.com')}>
+        <Pressable onPress={() => void Linking.openURL('https://paisio.sunnysahsi.com')}>
           <Text style={{ color: palette.textMuted, fontSize: 12, textAlign: 'center', marginTop: 4 }}>
             Built by Sunny Sahsi ·{' '}
-            <Text style={{ color: palette.primary, fontWeight: '600' }}>sunnysahsi.com</Text>
+            <Text style={{ color: palette.primary, fontWeight: '600' }}>paisio.sunnysahsi.com</Text>
           </Text>
         </Pressable>
       </Animated.View>

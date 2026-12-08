@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -1022,9 +1023,11 @@ export const InsightsScreen: React.FC = () => {
           <Text style={[styles.groupLabel, { color: palette.textMuted }]}>DEVELOPER</Text>
           <DeveloperCard palette={palette} />
 
-          <Text style={[styles.footerNote, { color: palette.textMuted }]}>
-            Paisio v1.0.0 · Built by Sunny Sahsi · sunnysahsi.com
-          </Text>
+          <Pressable onPress={() => void Linking.openURL('https://paisio.sunnysahsi.com').catch(() => {})}>
+            <Text style={[styles.footerNote, { color: palette.textMuted }]}>
+              Paisio v1.1.0 · <Text style={{ color: palette.primary, fontWeight: '600' }}>paisio.sunnysahsi.com</Text> · Sunny Sahsi
+            </Text>
+          </Pressable>
         </>
       )}
       </Animated.View>
