@@ -13,9 +13,11 @@ import {
 import { formatMoney, parseMoneyInput } from '../domain/money';
 import { calculateSplitShares } from '../domain/splits';
 import { Group, GroupExpense, SplitMethod } from '../domain/types';
+import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon, getGroupIcon } from '../theme/icons';
 import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
+import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 import { BottomDrawer } from './BottomDrawer';
 import { DateTimeField } from './DateTimeField';
 import { GlassSurface } from './GlassSurface';
@@ -49,6 +51,7 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
     deleteGroupExpense,
   } = useAppStore();
   const palette = useThemePalette(settings.themeMode);
+  const t = useT(settings.language);
 
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
@@ -310,7 +313,7 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
 
               {/* Natural Sentence Row: Paid by [you] and split [equally / unequally] */}
               <View style={styles.sentenceRow}>
-                <Text style={{ color: palette.textMuted, fontSize: 14 }}>Paid by </Text>
+                <Text style={{ color: palette.textMuted, fontSize: 14 }}>{t.groups.paidBy} </Text>
                 <Pressable
                   onPress={() => setPayerSheetOpen(true)}
                   style={[styles.inlineChip, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}
@@ -325,7 +328,13 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
                   style={[styles.inlineChip, { borderColor: palette.primary, backgroundColor: palette.primarySoft }]}
                 >
                   <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
-                    {splitMethod === 'equal' ? 'equally' : `${splitMethod}`}
+                    {splitMethod === 'equal'
+                      ? t.groups.equal
+                      : splitMethod === 'exact'
+                      ? t.groups.exact
+                      : splitMethod === 'percentage'
+                      ? t.groups.percentage
+                      : t.groups.shares}
                   </Text>
                 </Pressable>
               </View>
@@ -445,34 +454,16 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
               </Text>
 
               {/* Visual Split Mode Bar */}
-              <View style={styles.splitSymbolBar}>
-                {SPLIT_TABS.map((tab) => {
-                  const active = splitMethod === tab.id;
-                  return (
-                    <Pressable
-                      key={tab.id}
-                      onPress={() => setSplitMethod(tab.id)}
-                      style={[
-                        styles.symbolTab,
-                        {
-                          backgroundColor: active ? palette.income : palette.surface,
-                          borderColor: palette.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: active ? '#FFFFFF' : palette.text,
-                          fontWeight: '800',
-                          fontSize: 15,
-                        }}
-                      >
-                        {tab.symbol}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <AnimatedSegmentedControl<SplitMethod>
+                options={SPLIT_TABS.map((tab) => ({ value: tab.id, label: tab.symbol }))}
+                value={splitMethod}
+                onChange={setSplitMethod}
+                palette={palette}
+                activeColor={palette.income}
+                activeTextColor="#FFFFFF"
+                fontSize={15}
+                style={{ marginTop: SPACING.lg, width: '100%' }}
+              />
             </View>
 
             <ScrollView contentContainerStyle={{ paddingHorizontal: SPACING.lg, paddingBottom: 32 }}>
@@ -704,8 +695,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   toolbarBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  splitSymbolBar: { flexDirection: 'row', gap: 8, marginTop: SPACING.lg, width: '100%' },
-  symbolTab: { flex: 1, borderWidth: 1, borderRadius: RADII.sm, paddingVertical: 10, alignItems: 'center' },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',

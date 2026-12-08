@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { CARD_SHADOW, RADII, ThemePalette } from '../theme/tokens';
 
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
 }
 
 interface AnimatedSegmentedControlProps<T extends string> {
@@ -14,6 +16,7 @@ interface AnimatedSegmentedControlProps<T extends string> {
   palette: ThemePalette;
   activeColor?: string;
   activeTextColor?: string;
+  fontSize?: number;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -27,6 +30,7 @@ export function AnimatedSegmentedControl<T extends string>({
   palette,
   activeColor,
   activeTextColor,
+  fontSize = 13,
   style,
 }: AnimatedSegmentedControlProps<T>) {
   const [trackWidth, setTrackWidth] = useState(0);
@@ -90,13 +94,21 @@ export function AnimatedSegmentedControl<T extends string>({
             onPress={() => onChange(opt.value)}
             style={styles.segment}
             accessibilityRole="button"
+            accessibilityState={{ selected: active }}
           >
+            {opt.icon ? (
+              <Ionicons
+                name={opt.icon}
+                size={15}
+                color={active ? thumbFg : palette.textMuted}
+              />
+            ) : null}
             <Text
               numberOfLines={1}
               style={{
                 color: active ? thumbFg : palette.textMuted,
                 fontWeight: '700',
-                fontSize: 13,
+                fontSize,
               }}
             >
               {opt.label}
@@ -126,6 +138,8 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',

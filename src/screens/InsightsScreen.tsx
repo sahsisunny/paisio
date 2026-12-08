@@ -52,7 +52,8 @@ import { useT } from '../i18n/translations';
 import { savePin } from '../storage/secure';
 import { useAppStore } from '../store/AppContext';
 import { getAccountIcon, getCategoryIcon } from '../theme/icons';
-import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 
 export const InsightsScreen: React.FC = () => {
   const {
@@ -461,10 +462,9 @@ export const InsightsScreen: React.FC = () => {
                     color: active ? palette.primaryText : palette.textMuted,
                     fontWeight: '700',
                     fontSize: 13,
-                    textTransform: 'capitalize',
                   }}
                 >
-                  {tab}
+                  {tab === 'analytics' ? t.insights.analyticsTab : t.insights.settingsTab}
                 </Text>
               </Pressable>
             );
@@ -485,40 +485,20 @@ export const InsightsScreen: React.FC = () => {
           <AnalyticsExtras palette={palette} />
 
           {/* Period Filter right with the Chart & Cash Flow data */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, marginBottom: SPACING.sm, marginTop: SPACING.xs }}
-          >
-            {(['daily', 'weekly', 'monthly', 'yearly', 'all'] as AnalyticsPeriod[]).map((p) => {
-              const active = analyticsPeriod === p;
-              return (
-                <Pressable
-                  key={p}
-                  onPress={() => setAnalyticsPeriod(p)}
-                  style={[
-                    styles.pill,
-                    {
-                      backgroundColor: active ? palette.primary : palette.surface,
-                      borderWidth: 1,
-                      borderColor: active ? palette.primary : palette.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: active ? palette.primaryText : palette.textMuted,
-                      fontWeight: '700',
-                      fontSize: 12,
-                      textTransform: 'capitalize',
-                    }}
-                  >
-                    {p}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <AnimatedSegmentedControl<AnalyticsPeriod>
+            options={[
+              { value: 'daily', label: t.common.daily },
+              { value: 'weekly', label: t.common.weekly },
+              { value: 'monthly', label: t.common.monthly },
+              { value: 'yearly', label: t.common.yearly },
+              { value: 'all', label: t.common.all },
+            ]}
+            value={analyticsPeriod}
+            onChange={setAnalyticsPeriod}
+            palette={palette}
+            fontSize={12}
+            style={{ marginBottom: SPACING.sm, marginTop: SPACING.xs }}
+          />
 
           {/* Income vs Spending Chart */}
           <IncomeExpenseBarChart
@@ -778,7 +758,7 @@ export const InsightsScreen: React.FC = () => {
 
           {/* Appearance & Security */}
           <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
-            APPEARANCE & PRIVACY
+            {t.insights.appearancePrivacy}
           </Text>
           <GlassSurface palette={palette} variant="card" style={styles.card}>
             <Pressable
@@ -792,7 +772,9 @@ export const InsightsScreen: React.FC = () => {
                 <View style={[styles.iconBadge, { backgroundColor: '#0284C7' }]}>
                   <Ionicons name="cash-outline" size={16} color="#FFFFFF" />
                 </View>
-                <Text style={{ color: palette.text, fontWeight: '600' }}>Display Currency</Text>
+                <Text style={{ color: palette.text, fontWeight: '600' }}>
+                  {t.insights.displayCurrency}
+                </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
@@ -805,32 +787,19 @@ export const InsightsScreen: React.FC = () => {
             <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13, marginBottom: 8 }}>
               {t.insights.theme}
             </Text>
-            <View style={[styles.themePicker, { backgroundColor: palette.surfaceAlt }]}>
-              {(['system', 'light', 'dark'] as const).map((mode) => {
-                const active = settings.themeMode === mode;
-                return (
-                  <Pressable
-                    key={mode}
-                    onPress={() => void updateSettings({ themeMode: mode })}
-                    style={[
-                      styles.themeOption,
-                      active && { backgroundColor: palette.surface, ...CARD_SHADOW },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: active ? palette.primary : palette.textMuted,
-                        fontWeight: '700',
-                        fontSize: 12,
-                        textTransform: 'capitalize',
-                      }}
-                    >
-                      {mode}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <AnimatedSegmentedControl<'system' | 'light' | 'dark'>
+              options={[
+                { value: 'system', label: t.common.system, icon: 'phone-portrait-outline' },
+                { value: 'light', label: t.common.light, icon: 'sunny-outline' },
+                { value: 'dark', label: t.common.dark, icon: 'moon-outline' },
+              ]}
+              value={settings.themeMode}
+              onChange={(mode) => void updateSettings({ themeMode: mode })}
+              palette={palette}
+              activeColor={palette.surface}
+              activeTextColor={palette.primary}
+              style={{ marginBottom: SPACING.md }}
+            />
 
             <View
               style={[
@@ -1396,22 +1365,20 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginLeft: 4,
   },
-  card: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
+  card: { borderRadius: CONTROLS.cardRadius, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
   sectionTitle: { ...TYPOGRAPHY.sectionTitle, marginBottom: SPACING.sm },
   cfRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: SPACING.xs, gap: SPACING.sm },
   catRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.sm, gap: SPACING.sm },
   listRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
-  iconBadge: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  themePicker: { flexDirection: 'row', borderRadius: RADII.md, padding: 3, marginBottom: SPACING.md },
-  themeOption: { flex: 1, paddingVertical: 8, borderRadius: RADII.sm, alignItems: 'center' },
+  iconBadge: { width: 32, height: 32, borderRadius: CONTROLS.iconBoxRadius, justifyContent: 'center', alignItems: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACING.sm },
   progressTrack: { height: 7, borderRadius: 4, marginTop: 6, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4 },
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, gap: SPACING.md },
-  pill: { borderRadius: RADII.sm, paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  pill: { height: CONTROLS.smallButtonHeight, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   footerNote: { textAlign: 'center', fontSize: 11, marginTop: SPACING.md, marginBottom: SPACING.lg },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
-  modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
-  input: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
+  modalCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
+  input: { minHeight: CONTROLS.inputHeight, borderWidth: 1, borderRadius: CONTROLS.inputRadius, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm },
 });

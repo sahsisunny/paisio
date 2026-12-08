@@ -1,18 +1,17 @@
+import { GooglePlayIcon } from '@/components/GooglePlayIcon';
 import { InteractivePreview } from '@/components/InteractivePreview';
 import { SiteShell } from '@/components/SiteShell';
 
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sunnysahsi.paisio';
+
 interface ReleaseInfo {
   tag: string;
-  apkUrl: string;
-  apkSizeMb: string;
   releaseUrl: string;
 }
 
 async function getLatestRelease(): Promise<ReleaseInfo> {
   const fallback: ReleaseInfo = {
     tag: 'v1.1.0',
-    apkUrl: 'https://github.com/sahsisunny/paisio/releases/download/v1.1.0/paisio-v1.1.0.apk',
-    apkSizeMb: '107 MB',
     releaseUrl: 'https://github.com/sahsisunny/paisio/releases/latest',
   };
 
@@ -25,13 +24,9 @@ async function getLatestRelease(): Promise<ReleaseInfo> {
     const data = (await res.json()) as {
       tag_name?: string;
       html_url?: string;
-      assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
     };
-    const apk = data.assets?.find((a) => a.name?.endsWith('.apk'));
     return {
       tag: data.tag_name ?? fallback.tag,
-      apkUrl: apk?.browser_download_url ?? fallback.apkUrl,
-      apkSizeMb: apk?.size ? `${Math.round(apk.size / (1024 * 1024))} MB` : fallback.apkSizeMb,
       releaseUrl: data.html_url ?? fallback.releaseUrl,
     };
   } catch {
@@ -82,7 +77,8 @@ export default async function LandingPage() {
     operatingSystem: 'Android, iOS',
     applicationCategory: 'FinanceApplication',
     softwareVersion: release.tag,
-    downloadUrl: release.apkUrl,
+    downloadUrl: PLAY_STORE_URL,
+    installUrl: PLAY_STORE_URL,
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -96,7 +92,7 @@ export default async function LandingPage() {
   };
 
   return (
-    <SiteShell tag={release.tag} apkUrl={release.apkUrl}>
+    <SiteShell tag={release.tag}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -117,8 +113,9 @@ export default async function LandingPage() {
             </p>
 
             <div className="hero-ctas">
-              <a href={release.apkUrl} className="btn-primary">
-                Download APK · {release.apkSizeMb}
+              <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="btn-primary">
+                <GooglePlayIcon size={18} />
+                <span>Get on Google Play</span>
               </a>
               <a
                 href="https://github.com/sahsisunny/paisio"
@@ -237,12 +234,13 @@ export default async function LandingPage() {
         <section className="section">
           <div className="cta-banner">
             <div>
-              <h2>Download Paisio {release.tag}</h2>
-              <p>Free, open source, and ready to install on Android ({release.apkSizeMb}).</p>
+              <h2>Get Paisio {release.tag}</h2>
+              <p>Free, open source, and available on Google Play for Android.</p>
             </div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <a href={release.apkUrl} className="btn-white">
-                Download APK
+              <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="btn-white">
+                <GooglePlayIcon size={18} />
+                <span>Get on Google Play</span>
               </a>
               <a href={release.releaseUrl} target="_blank" rel="noreferrer" className="btn-secondary">
                 Release Notes

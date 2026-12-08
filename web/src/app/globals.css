@@ -692,6 +692,7 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   background: #ffffff;
   color: #0f172a;
   font-weight: 800;

@@ -106,6 +106,49 @@ describe('Ledger accounting, quick-add parser, dedupe & backup', () => {
 
     const q6 = parseQuickAdd('chai 25 yesterday');
     expect(q6.dateISO < new Date().toISOString().slice(0, 10)).toBe(true);
+    expect(q6.isValid).toBe(true);
+  });
+
+  test('quick-add validates invalid inputs and matches context accounts', () => {
+    const accounts = [
+      { id: 'acc_hdfc', name: 'HDFC Bank', type: 'bank' as const, isArchived: false },
+      { id: 'acc_cash', name: 'Cash Wallet', type: 'cash' as const, isArchived: false },
+    ];
+
+    const missingAmount = parseQuickAdd('chai', { accounts });
+    expect(missingAmount.isValid).toBe(false);
+    expect(missingAmount.issues.length).toBeGreaterThan(0);
+
+    const negativeAmount = parseQuickAdd('chai -50', { accounts });
+    expect(negativeAmount.isValid).toBe(false);
+    expect(negativeAmount.issues[0]).toMatch(/greater than 0/i);
+
+    const invalidDate = parseQuickAdd('chai 25 2026-02-30', { accounts });
+    expect(invalidDate.isValid).toBe(false);
+    expect(invalidDate.issues[0]).toMatch(/invalid date/i);
+
+    const incompleteSplit = parseQuickAdd('dinner 500 split with', { accounts });
+    expect(incompleteSplit.isValid).toBe(false);
+    expect(incompleteSplit.issues[0]).toMatch(/split with/i);
+
+    const matchedAcc = parseQuickAdd('salary 50k hdfc', { accounts });
+    expect(matchedAcc.isValid).toBe(true);
+    expect(matchedAcc.accountId).toBe('acc_hdfc');
+    expect(matchedAcc.type).toBe('income');
+
+    const transfer = parseQuickAdd('transfer 2000 hdfc to cash', { accounts });
+    expect(transfer.isValid).toBe(true);
+    expect(transfer.type).toBe('transfer');
+    expect(transfer.accountId).toBe('acc_hdfc');
+    expect(transfer.toAccountId).toBe('acc_cash');
+
+    const mathAdd = parseQuickAdd('lunch 250+120 upi', { accounts });
+    expect(mathAdd.isValid).toBe(true);
+    expect(mathAdd.amountMinor).toBe(37000);
+
+    const mathDiv = parseQuickAdd('dinner 1200/3 cash', { accounts });
+    expect(mathDiv.isValid).toBe(true);
+    expect(mathDiv.amountMinor).toBe(40000);
   });
 
   test('dedupe detects exact duplicates using backed-up secret', () => {

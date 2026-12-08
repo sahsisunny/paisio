@@ -30,7 +30,7 @@ import {
 } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
-import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
 
 type LoanSubTab = 'borrowed' | 'lent' | 'cards';
 
@@ -113,6 +113,17 @@ export const LoansScreen: React.FC = () => {
     const insts = loanInstallments.filter((i) => i.loanId === prepayLoan.id);
     return simulatePrepayment(prepayLoan, insts, extraMinor, 'reduce_tenure');
   }, [prepayLoan, extraPayStr, loanInstallments]);
+
+  const emiPreview = useMemo(() => {
+    const p = parseMoneyInput(principalStr) ?? 0;
+    const tMonths = parseInt(tenureStr, 10) || 0;
+    const r = parseFloat(rateStr) || 0;
+    if (p <= 0 || tMonths <= 0) return null;
+    const emiMinor = computeEmiMinor(p, r, rateUnit, tMonths, method);
+    const totalPayable = emiMinor * tMonths;
+    const totalInterest = Math.max(0, totalPayable - p);
+    return { emiMinor, totalInterest, totalPayable };
+  }, [principalStr, tenureStr, rateStr, rateUnit, method]);
 
   const handleCreateLoan = async () => {
     const principalMinor = parseMoneyInput(principalStr);
@@ -521,6 +532,74 @@ export const LoansScreen: React.FC = () => {
           </View>
 
           <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Direction
+          </Text>
+          <AnimatedSegmentedControl<LoanDirection>
+            options={[
+              { value: 'borrowed', label: t.loans.borrowed, icon: 'arrow-down-circle-outline' },
+              { value: 'lent', label: t.loans.lent, icon: 'arrow-up-circle-outline' },
+            ]}
+            value={direction}
+            onChange={setDirection}
+            palette={palette}
+            style={{ marginBottom: SPACING.md }}
+          />
+
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+            Category
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, marginBottom: SPACING.md }}
+          >
+            {(
+              [
+                { id: 'personal', label: 'Personal', icon: 'person-outline' },
+                { id: 'home', label: 'Home', icon: 'home-outline' },
+                { id: 'car', label: 'Car / Bike', icon: 'car-outline' },
+                { id: 'education', label: 'Education', icon: 'school-outline' },
+                { id: 'gold', label: 'Gold', icon: 'diamond-outline' },
+                { id: 'other', label: 'Other', icon: 'ellipsis-horizontal-circle-outline' },
+              ] as Array<{ id: LoanKind; label: string; icon: keyof typeof Ionicons.glyphMap }>
+            ).map((opt) => {
+              const active = kind === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setKind(opt.id)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    height: 34,
+                    paddingHorizontal: 12,
+                    borderRadius: RADII.pill,
+                    borderWidth: 1,
+                    backgroundColor: active ? palette.primary : palette.surfaceAlt,
+                    borderColor: active ? palette.primary : palette.border,
+                  }}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={14}
+                    color={active ? palette.primaryText : palette.textMuted}
+                  />
+                  <Text
+                    style={{
+                      color: active ? palette.primaryText : palette.text,
+                      fontSize: 12,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
             Loan Name
           </Text>
           <TextInput
@@ -637,20 +716,36 @@ export const LoansScreen: React.FC = () => {
             style={{ marginBottom: SPACING.md }}
           />
 
-          <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
-            Interest Calculation Method
-          </Text>
-          <AnimatedSegmentedControl<InterestMethod>
-            options={[
-              { value: 'reducing', label: 'Reducing' },
-              { value: 'flat', label: 'Flat' },
-              { value: 'zero', label: 'Zero' },
-            ]}
-            value={method}
-            onChange={setMethod}
-            palette={palette}
-            style={{ marginBottom: SPACING.md }}
-          />
+          {emiPreview ? (
+            <View
+              style={[
+                styles.simBox,
+                {
+                  backgroundColor: palette.primarySoft,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                },
+              ]}
+            >
+              <View>
+                <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>
+                  ESTIMATED MONTHLY EMI
+                </Text>
+                <Text style={{ color: palette.text, fontSize: 20, fontWeight: '800', marginTop: 2 }}>
+                  {formatMoney(emiPreview.emiMinor)}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '600' }}>
+                  Total Interest
+                </Text>
+                <Text style={{ color: palette.text, fontSize: 14, fontWeight: '700', marginTop: 2 }}>
+                  {formatMoney(emiPreview.totalInterest)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
           <Pressable
             onPress={handleCreateLoan}
@@ -670,22 +765,22 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xxxl },
   subTabRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
-  subTab: { flex: 1, borderWidth: 1, borderRadius: RADII.md, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  addLoanBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
-  card: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
+  subTab: { flex: 1, height: CONTROLS.smallButtonHeight + 6, borderWidth: 1, borderRadius: CONTROLS.buttonRadius, alignItems: 'center', justifyContent: 'center' },
+  addLoanBtn: { height: CONTROLS.buttonHeight, borderRadius: CONTROLS.buttonRadius, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
+  card: { borderRadius: CONTROLS.cardRadius, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACING.sm },
   cardTitle: { ...TYPOGRAPHY.cardTitle },
   progressTrack: { height: 7, borderRadius: 4, marginVertical: SPACING.md, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4 },
   loanActions: { flexDirection: 'row', gap: SPACING.sm },
-  actionBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  actionBtn: { height: CONTROLS.smallButtonHeight, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: SPACING.md, alignItems: 'center', justifyContent: 'center' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
   modalTitle: { fontSize: 18, fontWeight: '800', marginBottom: SPACING.sm },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
-  modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
-  input: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
-  simBox: { borderRadius: RADII.md, padding: SPACING.md, marginBottom: SPACING.md },
+  modalCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
+  input: { minHeight: CONTROLS.inputHeight, borderWidth: 1, borderRadius: CONTROLS.inputRadius, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
+  simBox: { borderRadius: CONTROLS.inputRadius, padding: SPACING.md, marginBottom: SPACING.md },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm },
-  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
+  primaryBtn: { height: CONTROLS.buttonHeight, borderRadius: CONTROLS.buttonRadius, alignItems: 'center', justifyContent: 'center' },
 });
 

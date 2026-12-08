@@ -83,11 +83,29 @@ export const SPACING = {
 } as const;
 
 export const RADII = {
+  xs: 6,
   sm: 10,
   md: 14,
   lg: 18,
   xl: 24,
   pill: 999,
+} as const;
+
+/**
+ * Unified roundness & dimension tokens for buttons, inputs, chips, and containers.
+ */
+export const CONTROLS = {
+  buttonRadius: RADII.md,       // 14 - primary & secondary CTA buttons
+  smallButtonRadius: RADII.sm,  // 10 - compact inline / row action buttons
+  inputRadius: RADII.md,        // 14 - all text inputs & search / quick-add bars
+  chipRadius: RADII.pill,       // 999 - filter chips, option pills, tags
+  cardRadius: RADII.lg,         // 18 - standard cards
+  modalRadius: RADII.xl,        // 24 - modal cards & bottom sheets
+  iconBoxRadius: RADII.sm,      // 10 - icon badges & avatar tiles
+  buttonHeight: 48,
+  smallButtonHeight: 34,
+  inputHeight: 46,
+  chipHeight: 32,
 } as const;
 
 export const TYPOGRAPHY = {

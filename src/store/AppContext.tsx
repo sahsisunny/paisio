@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BACKUP_SCHEMA_VERSION,
   PaisioBackupPayload,
@@ -41,7 +41,7 @@ import {
   Transaction,
   TransactionType,
 } from '../domain/types';
-import { Language } from '../i18n/translations';
+import i18n, { Language, resolveLanguageCode } from '../i18n';
 import {
   getSetting,
   loadAllCollections,
@@ -64,11 +64,18 @@ export interface AppSettingsState {
   userName?: string;
 }
 
+export interface OnboardingAccountDraft {
+  name: string;
+  type: AccountType;
+  openingBalanceMinor: number;
+}
+
 export interface OnboardingSetupInput {
   userName?: string;
   accountName?: string;
   accountType?: AccountType;
   openingBalanceMinor?: number;
+  accounts?: OnboardingAccountDraft[];
   currency?: CurrencyCode;
 }
 
@@ -206,7 +213,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 const DEFAULT_SETTINGS: AppSettingsState = {
-  language: 'en',
+  language: 'system',
   themeMode: 'system',
   hideBalances: false,
   appLockEnabled: false,
@@ -220,6 +227,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isLoading, setIsLoading] = useState(true);
   const [dedupeSecret, setDedupeSecretState] = useState('init');
   const [settings, setSettings] = useState<AppSettingsState>(DEFAULT_SETTINGS);
+  const settingsRef = useRef<AppSettingsState>(DEFAULT_SETTINGS);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
@@ -247,7 +255,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!mounted) return;
         setDedupeSecretState(secret);
         if (rawSettings) {
-          setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) });
+          const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) };
+          settingsRef.current = merged;
+          setSettings(merged);
+          void i18n.changeLanguage(resolveLanguageCode(merged.language));
         }
         setAccounts(dbData.accounts);
         setCategories(dbData.categories.length > 0 ? dbData.categories : DEFAULT_CATEGORIES);
@@ -287,36 +298,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ]);
 
   const updateSettings = useCallback(async (patch: Partial<AppSettingsState>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      void setSetting('app_settings', JSON.stringify(next));
-      return next;
-    });
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    if (patch.language) {
+      void i18n.changeLanguage(resolveLanguageCode(patch.language));
+    }
+    await setSetting('app_settings', JSON.stringify(next));
   }, []);
 
   const completeOnboarding = useCallback(
     async (setup?: OnboardingSetupInput) => {
       const currency: CurrencyCode = setup?.currency ?? 'INR';
-      const accType: AccountType = setup?.accountType ?? 'bank';
-      const accName = setup?.accountName?.trim() || 'Bank Account';
-      const openingBal = setup?.openingBalanceMinor ?? 0;
+      const drafts: OnboardingAccountDraft[] =
+        setup?.accounts && setup.accounts.length > 0
+          ? setup.accounts
+          : [
+              {
+                name: setup?.accountName?.trim() || 'Bank Account',
+                type: setup?.accountType ?? 'bank',
+                openingBalanceMinor: setup?.openingBalanceMinor ?? 0,
+              },
+            ];
 
-      const starterAccounts: Account[] = [
-        {
-          ...createSyncMetadata('acc'),
-          name: accName,
-          type: accType,
-          balanceMinor: openingBal,
-          creditLimitMinor: accType === 'credit_card' ? 10000000 : undefined,
-          dueDay: accType === 'credit_card' ? 5 : undefined,
-          currency,
-          emoji: accType === 'credit_card' ? '💳' : accType === 'cash' ? '💵' : accType === 'upi_wallet' ? '📱' : '🏦',
-          color: '#0F766E',
-          isArchived: false,
-        },
-      ];
+      const colorByType: Record<AccountType, string> = {
+        bank: '#0F766E',
+        cash: '#16A34A',
+        upi_wallet: '#2563EB',
+        credit_card: '#7C3AED',
+        savings: '#0284C7',
+      };
+      const emojiByType: Record<AccountType, string> = {
+        bank: '🏦',
+        cash: '💵',
+        upi_wallet: '📱',
+        credit_card: '💳',
+        savings: '💰',
+      };
 
-      if (accType !== 'cash') {
+      const starterAccounts: Account[] = drafts.map((d) => ({
+        ...createSyncMetadata('acc'),
+        name: d.name.trim() || 'Account',
+        type: d.type,
+        balanceMinor: d.openingBalanceMinor,
+        creditLimitMinor: d.type === 'credit_card' ? 10000000 : undefined,
+        dueDay: d.type === 'credit_card' ? 5 : undefined,
+        currency,
+        emoji: emojiByType[d.type] ?? '🏦',
+        color: colorByType[d.type] ?? '#0F766E',
+        isArchived: false,
+      }));
+
+      if (!drafts.some((d) => d.type === 'cash')) {
         starterAccounts.push({
           ...createSyncMetadata('acc'),
           name: 'Cash Wallet',
@@ -329,8 +362,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
 
+      const nowISO = new Date().toISOString();
+      const openingTxs: Transaction[] = starterAccounts
+        .filter((acc) => acc.balanceMinor !== 0)
+        .map((acc) => ({
+          ...createSyncMetadata('tx'),
+          type: 'adjustment',
+          amountMinor: Math.abs(acc.balanceMinor),
+          currency: acc.currency,
+          accountId: acc.id,
+          merchant: 'Opening Balance',
+          note: 'Initial balance from onboarding',
+          tags: ['opening'],
+          dateISO: nowISO,
+          paymentRail: 'other',
+          source: 'manual',
+          isRecurring: false,
+        }));
+
       await replaceCollection('accounts', starterAccounts);
       await replaceCollection('categories', DEFAULT_CATEGORIES);
+      if (openingTxs.length > 0) {
+        await replaceCollection('transactions', openingTxs);
+        setTransactions(openingTxs);
+      }
       setAccounts(starterAccounts);
       setCategories(DEFAULT_CATEGORIES);
 

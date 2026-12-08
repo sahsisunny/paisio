@@ -1,305 +1,83 @@
-export type Language = 'en' | 'hi' | 'mr' | 'ta' | 'te' | 'bn';
+import { useEffect } from 'react';
+import i18n, {
+  Language,
+  ResolvedLanguage,
+  TranslationSchema,
+  detectDeviceLanguage,
+  resolveLanguageCode,
+} from './index';
 
-export const LANGUAGE_LABELS: Record<Language, string> = {
-  en: 'English',
-  hi: 'हिन्दी',
-  mr: 'मराठी',
-  ta: 'தமிழ்',
-  te: 'తెలుగు',
-  bn: 'বাংলা',
-};
+export type { Language, ResolvedLanguage, TranslationSchema };
+export { detectDeviceLanguage, resolveLanguageCode };
 
-export const TRANSLATIONS = {
-  en: {
-    appName: 'Paisio',
-    tagline: 'Private, local-first money, groups & loans',
-    tabs: {
-      home: 'Home',
-      ledger: 'Ledger',
-      groups: 'Groups',
-      loans: 'Loans',
-      insights: 'Insights',
-    },
-    onboarding: {
-      welcome: 'Welcome to Paisio',
-      subtitle: 'Expenses, splits & loans — privately on your device.',
-      bullet1: 'Unified Ledger',
-      bullet2: 'Offline Backups',
-      bullet3: 'Open Export',
-      getStarted: 'Get Started',
-    },
-    home: {
-      netWorth: 'Net Worth',
-      liquidAssets: 'Liquid',
-      loansOwed: 'Loans Owed',
-      moneyLent: 'Lent',
-      cardDues: 'Cards',
-      quickAddPlaceholder: 'e.g. "chai 25 cash" or "uber 340 upi #work"',
-      dueSoon: 'Due Soon',
-      captureInbox: 'Capture Inbox',
-      pasteAlert: 'Paste Bank / UPI Alert',
-      recentTransactions: 'Recent Activity',
-      noDueSoon: 'No upcoming EMIs or recurring bills due right now.',
-      markPaid: 'Mark Paid',
-      postDraft: 'Post',
-      accept: 'Add',
-      dismiss: 'Dismiss',
-      duplicateWarning: 'Possible duplicate',
-    },
-    ledger: {
-      title: 'Ledger',
-      searchPlaceholder: 'Search merchant, note, #tag...',
-      addEntry: '+ Add',
-      all: 'All',
-      expense: 'Expense',
-      income: 'Income',
-      transfer: 'Transfer',
-      refund: 'Refund',
-      amount: 'Amount (₹)',
-      merchant: 'Merchant / Title',
-      account: 'Account',
-      toAccount: 'To Account',
-      category: 'Category',
-      rail: 'Payment Rail',
-      tags: 'Tags (comma separated)',
-      note: 'Note',
-      save: 'Save Entry',
-      saveAnother: 'Save & Add Another',
-      empty: 'No matching transactions yet.',
-    },
-    groups: {
-      title: 'Groups',
-      newGroup: '+ New Group',
-      myShare: 'My Share',
-      cashPaid: 'Cash Paid',
-      addExpense: '+ Split Expense',
-      settleUp: 'Settle Up',
-      whoOwesWhom: 'Simplified Balances',
-      allSettled: 'Everyone is settled up!',
-      equal: 'Equal',
-      exact: 'Exact',
-      percentage: 'Percent',
-      shares: 'Shares',
-      paidBy: 'Paid by',
-      createGroup: 'Create Group',
-      groupName: 'Group Name',
-      membersLabel: 'Friends (comma separated)',
-    },
-    loans: {
-      title: 'Loans & Cards',
-      borrowed: 'Borrowed',
-      lent: 'Lent',
-      cards: 'Credit Cards',
-      newLoan: '+ Add Loan',
-      emi: 'EMI',
-      remaining: 'Remaining',
-      schedule: 'Schedule',
-      prepay: 'Prepay',
-      remind: 'Remind Politely',
-      simulateTitle: 'Prepayment Simulator',
-      extraPayment: 'Extra Principal (₹)',
-      interestSaved: 'Interest Saved',
-      monthsSaved: 'Months Saved',
-      applyPrepay: 'Record Prepayment',
-      creditLimit: 'Limit',
-      statementDue: 'Statement Due',
-      minDue: 'Min Due',
-    },
-    insights: {
-      title: 'Insights & Settings',
-      cashFlow: 'This Month Cash Flow',
-      spending: 'Spending',
-      income: 'Income',
-      savings: 'Net Savings',
-      excludedNote: 'Excludes EMI principal & group settlements',
-      categories: 'Spending by Category',
-      budgets: 'Monthly Budgets',
-      addBudget: '+ Budget',
-      accounts: 'Accounts & Wallets',
-      addAccount: '+ Account',
-      backupSection: 'Backup, Export & Restore',
-      exportEncrypted: 'Export Encrypted Backup (.paisio)',
-      exportJson: 'Export Open JSON',
-      exportCsv: 'Export CSV',
-      importCsv: 'Import CSV (Preview)',
-      restoreBackup: 'Restore Encrypted / JSON Backup',
-      settingsSection: 'Preferences & Privacy',
-      language: 'Language',
-      theme: 'Theme',
-      hideBalances: 'Hide Balances',
-      appLock: 'App Lock (Biometric / PIN)',
-      lastBackup: 'Last backup',
-      never: 'Never',
-    },
-    lock: {
-      title: 'Paisio is Locked',
-      subtitle: 'Authenticate to view your financial records',
-      unlockBiometric: 'Unlock with Biometrics',
-      enterPin: 'Enter 4-digit PIN',
-      unlock: 'Unlock',
-      wrongPin: 'Incorrect PIN. Try again.',
-    },
-  },
-  hi: {
-    appName: 'पैसियो (Paisio)',
-    tagline: 'निजी, ऑफ़लाइन-प्रथम खर्च, समूह और ऋण प्रबंधक',
-    tabs: {
-      home: 'होम',
-      ledger: 'खाता',
-      groups: 'समूह',
-      loans: 'ऋण',
-      insights: 'विश्लेषण',
-    },
-    onboarding: {
-      welcome: 'पैसियो में आपका स्वागत है',
-      subtitle: 'खर्च, समूह विभाजन और ऋण — पूरी तरह निजी और ऑफ़लाइन।',
-      bullet1: 'एकीकृत खाता',
-      bullet2: 'ऑफ़लाइन बैकअप',
-      bullet3: 'खुला निर्यात',
-      getStarted: 'शुरू करें',
-    },
-    home: {
-      netWorth: 'कुल संपत्ति (Net Worth)',
-      liquidAssets: 'नकद/बैंक',
-      loansOwed: 'बकाया ऋण',
-      moneyLent: 'दिया गया उधार',
-      cardDues: 'कार्ड बकाया',
-      quickAddPlaceholder: 'जैसे "chai 25 cash" या "uber 340 upi #work"',
-      dueSoon: 'जल्द देय',
-      captureInbox: 'कैप्चर इनबॉक्स',
-      pasteAlert: 'बैंक / UPI अलर्ट पेस्ट करें',
-      recentTransactions: 'हाल की गतिविधियाँ',
-      noDueSoon: 'अभी कोई आगामी ईएमआई या बिल देय नहीं है।',
-      markPaid: 'भुगतान करें',
-      postDraft: 'जोड़ें',
-      accept: 'जोड़ें',
-      dismiss: 'हटाएँ',
-      duplicateWarning: 'संभावित डुप्लिकेट',
-    },
-    ledger: {
-      title: 'लेज़र (खाता)',
-      searchPlaceholder: 'व्यापारी, नोट, #टैग खोजें...',
-      addEntry: '+ जोड़ें',
-      all: 'सभी',
-      expense: 'खर्च',
-      income: 'आय',
-      transfer: 'ट्रांसफर',
-      refund: 'रिफंड',
-      amount: 'राशि (₹)',
-      merchant: 'व्यापारी / शीर्षक',
-      account: 'खाता',
-      toAccount: 'प्राप्तकर्ता खाता',
-      category: 'श्रेणी',
-      rail: 'भुगतान माध्यम',
-      tags: 'टैग (कॉमा से अलग)',
-      note: 'नोट',
-      save: 'सहेजें',
-      saveAnother: 'सहेजें और नया जोड़ें',
-      empty: 'अभी कोई लेनदेन नहीं है।',
-    },
-    groups: {
-      title: 'समूह खर्च',
-      newGroup: '+ नया समूह',
-      myShare: 'मेरा हिस्सा',
-      cashPaid: 'नकद भुगतान',
-      addExpense: '+ खर्च बाँटें',
-      settleUp: 'हिसाब बराबर करें',
-      whoOwesWhom: 'सरल बकाया सूची',
-      allSettled: 'सभी का हिसाब बराबर है!',
-      equal: 'बराबर',
-      exact: 'सटीक',
-      percentage: 'प्रतिशत',
-      shares: 'शेयर',
-      paidBy: 'भुगतानकर्ता',
-      createGroup: 'समूह बनाएँ',
-      groupName: 'समूह का नाम',
-      membersLabel: 'मित्र (कॉमा से अलग)',
-    },
-    loans: {
-      title: 'ऋण और कार्ड',
-      borrowed: 'लिया गया ऋण',
-      lent: 'दिया गया उधार',
-      cards: 'क्रेडिट कार्ड',
-      newLoan: '+ नया ऋण',
-      emi: 'ईएमआई',
-      remaining: 'शेष',
-      schedule: 'किस्त सूची',
-      prepay: 'पूर्व-भुगतान',
-      remind: 'विनम्र याद दिलाएँ',
-      simulateTitle: 'पूर्व-भुगतान सिम्युलेटर',
-      extraPayment: 'अतिरिक्त मूलधन (₹)',
-      interestSaved: 'ब्याज की बचत',
-      monthsSaved: 'महीनों की बचत',
-      applyPrepay: 'पूर्व-भुगतान दर्ज करें',
-      creditLimit: 'सीमा',
-      statementDue: 'बिल देय',
-      minDue: 'न्यूनतम देय',
-    },
-    insights: {
-      title: 'विश्लेषण और सेटिंग्स',
-      cashFlow: 'इस महीने का नकदी प्रवाह',
-      spending: 'खर्च',
-      income: 'आय',
-      savings: 'शुद्ध बचत',
-      excludedNote: 'ईएमआई मूलधन और समूह निपटान शामिल नहीं हैं',
-      categories: 'श्रेणी के अनुसार खर्च',
-      budgets: 'मासिक बजट',
-      addBudget: '+ बजट',
-      accounts: 'खाते और वॉलेट',
-      addAccount: '+ खाता',
-      backupSection: 'बैकअप, निर्यात और पुनर्स्थापना',
-      exportEncrypted: 'एन्क्रिप्टेड बैकअप (.paisio)',
-      exportJson: 'ओपन JSON निर्यात',
-      exportCsv: 'CSV निर्यात',
-      importCsv: 'CSV आयात (पूर्वावलोकन)',
-      restoreBackup: 'बैकअप पुनर्स्थापित करें',
-      settingsSection: 'प्राथमिकताएँ और गोपनीयता',
-      language: 'भाषा',
-      theme: 'थीम',
-      hideBalances: 'राशि छिपाएँ',
-      appLock: 'ऐप लॉक (बायोमेट्रिक / पिन)',
-      lastBackup: 'अंतिम बैकअप',
-      never: 'कभी नहीं',
-    },
-    lock: {
-      title: 'पैसियो लॉक है',
-      subtitle: 'अपना वित्तीय रिकॉर्ड देखने के लिए सत्यापित करें',
-      unlockBiometric: 'बायोमेट्रिक से अनलॉक करें',
-      enterPin: '4-अंकीय पिन दर्ज करें',
-      unlock: 'अनलॉक करें',
-      wrongPin: 'गलत पिन। पुनः प्रयास करें।',
-    },
-  },
-  mr: {
-    appName: 'पैसियो (Paisio)',
-    tagline: 'खाजगी, ऑफलाइन खर्च, गट आणि कर्ज व्यवस्थापक',
-    tabs: { home: 'होम', ledger: 'खाते', groups: 'गट', loans: 'कर्ज', insights: 'विश्लेषण' },
-  },
-  ta: {
-    appName: 'பைசியோ (Paisio)',
-    tagline: 'தனிப்பட்ட, ஆஃப்லைன் செலவு மற்றும் கடன் மேலாளர்',
-    tabs: { home: 'முகப்பு', ledger: 'கணக்கு', groups: 'குழுக்கள்', loans: 'கடன்கள்', insights: 'பகுப்பாய்வு' },
-  },
-  te: {
-    appName: 'పైసియో (Paisio)',
-    tagline: 'ప్రైవేట్, ఆఫ్‌లైన్ ఖర్చు మరియు రుణ నిర్వాహకుడు',
-    tabs: { home: 'హోమ్', ledger: 'ఖాతా', groups: 'గ్రూపులు', loans: 'రుణాలు', insights: 'విశ్లేషణ' },
-  },
-  bn: {
-    appName: 'পাইসিও (Paisio)',
-    tagline: 'ব্যক্তিগত, অফলাইন খরচ ও ঋণ ব্যবস্থাপক',
-    tabs: { home: 'হোম', ledger: 'খাতা', groups: 'গ্রুপ', loans: 'ঋণ', insights: 'বিশ্লেষণ' },
-  },
-};
-
-export function useT(lang: Language): typeof TRANSLATIONS.en {
-  if (lang === 'en') return TRANSLATIONS.en;
-  if (lang === 'hi') return TRANSLATIONS.hi;
-  const partial = TRANSLATIONS[lang];
-  return {
-    ...TRANSLATIONS.en,
-    ...partial,
-    tabs: { ...TRANSLATIONS.en.tabs, ...(partial.tabs ?? {}) },
-  };
+export interface LanguageOption {
+  code: Language;
+  nativeLabel: string;
+  englishName: string;
+  region: 'system' | 'india' | 'global';
 }
 
+export const LANGUAGE_OPTIONS: LanguageOption[] = [
+  { code: 'system', nativeLabel: 'System Default', englishName: 'Device Language', region: 'system' },
+
+  // India
+  { code: 'en', nativeLabel: 'English', englishName: 'English', region: 'india' },
+  { code: 'hi', nativeLabel: 'हिन्दी', englishName: 'Hindi', region: 'india' },
+  { code: 'mr', nativeLabel: 'मराठी', englishName: 'Marathi', region: 'india' },
+  { code: 'ta', nativeLabel: 'தமிழ்', englishName: 'Tamil', region: 'india' },
+  { code: 'te', nativeLabel: 'తెలుగు', englishName: 'Telugu', region: 'india' },
+  { code: 'bn', nativeLabel: 'বাংলা', englishName: 'Bengali', region: 'india' },
+  { code: 'gu', nativeLabel: 'ગુજરાતી', englishName: 'Gujarati', region: 'india' },
+  { code: 'kn', nativeLabel: 'ಕನ್ನಡ', englishName: 'Kannada', region: 'india' },
+  { code: 'ml', nativeLabel: 'മലയാളം', englishName: 'Malayalam', region: 'india' },
+  { code: 'pa', nativeLabel: 'ਪੰਜਾਬੀ', englishName: 'Punjabi', region: 'india' },
+  { code: 'or', nativeLabel: 'ଓଡ଼ିଆ', englishName: 'Odia', region: 'india' },
+  { code: 'ur', nativeLabel: 'اردو', englishName: 'Urdu', region: 'india' },
+
+  // Global
+  { code: 'es', nativeLabel: 'Español', englishName: 'Spanish', region: 'global' },
+  { code: 'fr', nativeLabel: 'Français', englishName: 'French', region: 'global' },
+  { code: 'de', nativeLabel: 'Deutsch', englishName: 'German', region: 'global' },
+  { code: 'pt', nativeLabel: 'Português', englishName: 'Portuguese', region: 'global' },
+  { code: 'ar', nativeLabel: 'العربية', englishName: 'Arabic', region: 'global' },
+  { code: 'zh', nativeLabel: '中文', englishName: 'Chinese', region: 'global' },
+  { code: 'ja', nativeLabel: '日本語', englishName: 'Japanese', region: 'global' },
+  { code: 'ko', nativeLabel: '한국어', englishName: 'Korean', region: 'global' },
+  { code: 'ru', nativeLabel: 'Русский', englishName: 'Russian', region: 'global' },
+  { code: 'id', nativeLabel: 'Bahasa Indonesia', englishName: 'Indonesian', region: 'global' },
+  { code: 'it', nativeLabel: 'Italiano', englishName: 'Italian', region: 'global' },
+  { code: 'tr', nativeLabel: 'Türkçe', englishName: 'Turkish', region: 'global' },
+];
+
+export const LANGUAGE_LABELS: Record<Language, string> = LANGUAGE_OPTIONS.reduce(
+  (acc, item) => {
+    acc[item.code] = item.nativeLabel;
+    return acc;
+  },
+  {} as Record<Language, string>
+);
+
+export function getLanguageDisplayName(lang: Language): string {
+  if (lang === 'system') {
+    const detected = detectDeviceLanguage();
+    return `System (${LANGUAGE_LABELS[detected]})`;
+  }
+  const opt = LANGUAGE_OPTIONS.find((o) => o.code === lang);
+  if (!opt) return 'English';
+  return opt.nativeLabel === opt.englishName
+    ? opt.nativeLabel
+    : `${opt.nativeLabel} · ${opt.englishName}`;
+}
+
+export function useT(lang: Language): TranslationSchema {
+  const resolved = resolveLanguageCode(lang);
+
+  useEffect(() => {
+    if (i18n.language !== resolved) {
+      void i18n.changeLanguage(resolved);
+    }
+  }, [resolved]);
+
+  return (i18n.getResourceBundle(resolved, 'translation') ??
+    i18n.getResourceBundle('en', 'translation')) as TranslationSchema;
+}

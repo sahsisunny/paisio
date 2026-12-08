@@ -10,8 +10,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 import { BottomDrawer } from './BottomDrawer';
 import { DateTimeField } from './DateTimeField';
+import { LanguagePickerDrawer } from './LanguagePickerDrawer';
 import { formatMoney, parseMoneyInput } from '../domain/money';
 import {
   computeFullNetWorth,
@@ -20,10 +22,10 @@ import {
   generateLocalSuggestions,
 } from '../domain/p2Features';
 import { AssetKind, LoanInstallment, SavingsGoal } from '../domain/types';
-import { LANGUAGE_LABELS, Language } from '../i18n/translations';
+import { getLanguageDisplayName, useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon } from '../theme/icons';
-import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, ThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, ThemePalette } from '../theme/tokens';
 import { GlassSurface } from './GlassSurface';
 
 const SettingActionRow: React.FC<{
@@ -452,37 +454,18 @@ export const AnalyticsExtras: React.FC<{ palette: ThemePalette }> = ({ palette }
               Saved: {fmtDisp(activeGoalForTx.savedMinor)} of {fmtDisp(activeGoalForTx.targetMinor)}
             </Text>
 
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              {(['add', 'withdraw'] as const).map((m) => (
-                <Pressable
-                  key={m}
-                  onPress={() => setGoalTxMode(m)}
-                  style={[
-                    styles.pill,
-                    {
-                      flex: 1,
-                      alignItems: 'center',
-                      backgroundColor:
-                        goalTxMode === m
-                          ? m === 'add'
-                            ? palette.primary
-                            : palette.expense
-                          : palette.surfaceAlt,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: goalTxMode === m ? '#FFFFFF' : palette.text,
-                      fontWeight: '700',
-                      fontSize: 13,
-                    }}
-                  >
-                    {m === 'add' ? '+ Add Savings' : '− Withdraw'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <AnimatedSegmentedControl<'add' | 'withdraw'>
+              options={[
+                { value: 'add', label: 'Add Savings', icon: 'add-circle-outline' },
+                { value: 'withdraw', label: 'Withdraw', icon: 'remove-circle-outline' },
+              ]}
+              value={goalTxMode}
+              onChange={setGoalTxMode}
+              palette={palette}
+              activeColor={goalTxMode === 'add' ? palette.primary : palette.expense}
+              activeTextColor="#FFFFFF"
+              style={{ marginBottom: 12 }}
+            />
 
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
               {[500, 1000, 5000].map((amt) => (
@@ -606,7 +589,9 @@ export const SettingsExtras: React.FC<{ palette: ThemePalette }> = ({ palette })
     toggleRule,
     deleteRule,
   } = useAppStore();
+  const t = useT(settings.language);
 
+  const [langDrawerOpen, setLangDrawerOpen] = useState(false);
   const [ruleModal, setRuleModal] = useState(false);
   const [rulePattern, setRulePattern] = useState('');
   const [ruleCatId, setRuleCatId] = useState('cat_food');
@@ -615,31 +600,35 @@ export const SettingsExtras: React.FC<{ palette: ThemePalette }> = ({ palette })
   return (
     <>
       {/* Language Section */}
-      <Text style={[styles.groupLabel, { color: palette.textMuted }]}>LANGUAGE</Text>
+      <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
+        {t.insights.languageSection}
+      </Text>
       <GlassSurface palette={palette} variant="card" style={styles.card}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {(Object.keys(LANGUAGE_LABELS) as Language[]).map((lang) => {
-            const active = settings.language === lang;
-            return (
-              <Pressable
-                key={lang}
-                onPress={() => void updateSettings({ language: lang })}
-                style={[
-                  styles.pill,
-                  {
-                    marginRight: 8,
-                    backgroundColor: active ? palette.primary : palette.surfaceAlt,
-                  },
-                ]}
-              >
-                <Text style={{ color: active ? palette.primaryText : palette.text, fontWeight: '700' }}>
-                  {LANGUAGE_LABELS[lang]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <Pressable onPress={() => setLangDrawerOpen(true)} style={styles.settingRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={[styles.iconBadge, { backgroundColor: '#6366F1' }]}>
+              <Ionicons name="language" size={16} color="#FFFFFF" />
+            </View>
+            <View>
+              <Text style={{ color: palette.text, fontWeight: '600' }}>
+                {t.insights.appLanguage}
+              </Text>
+              <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                {getLanguageDisplayName(settings.language)}
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+        </Pressable>
       </GlassSurface>
+
+      <LanguagePickerDrawer
+        visible={langDrawerOpen}
+        onClose={() => setLangDrawerOpen(false)}
+        selectedLanguage={settings.language}
+        onSelect={(lang) => void updateSettings({ language: lang })}
+        palette={palette}
+      />
 
       {/* Auto-Categorization Rules */}
       <Text style={[styles.groupLabel, { color: palette.textMuted }]}>AUTOMATION & RULES</Text>
@@ -757,7 +746,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   card: {
-    borderRadius: RADII.lg,
+    borderRadius: CONTROLS.cardRadius,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
     ...CARD_SHADOW,
@@ -770,9 +759,9 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
     gap: SPACING.sm,
   },
-  pill: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
-  miniBtn: { borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
-  tipBox: { borderRadius: RADII.md, padding: SPACING.md, marginBottom: SPACING.sm },
+  pill: { height: CONTROLS.smallButtonHeight, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: SPACING.md, alignItems: 'center', justifyContent: 'center' },
+  miniBtn: { height: CONTROLS.smallButtonHeight - 4, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  tipBox: { borderRadius: CONTROLS.inputRadius, padding: SPACING.md, marginBottom: SPACING.sm },
   settingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -789,15 +778,16 @@ const styles = StyleSheet.create({
   iconBadge: {
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: CONTROLS.iconBoxRadius,
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
-  modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
+  modalCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
   input: {
+    minHeight: CONTROLS.inputHeight,
     borderWidth: 1,
-    borderRadius: RADII.md,
+    borderRadius: CONTROLS.inputRadius,
     paddingHorizontal: SPACING.md,
     paddingVertical: 11,
     marginBottom: SPACING.md,

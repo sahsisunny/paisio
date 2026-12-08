@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
 import { GlassSurface } from '../components/GlassSurface';
 import { GroupExpenseComposer } from '../components/GroupExpenseComposer';
@@ -29,7 +30,7 @@ import { Group, GroupCategory, GroupExpense, GroupMember, SplitMethod } from '..
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getCategoryIcon, getGroupIcon } from '../theme/icons';
-import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
 
 const GROUP_CATEGORIES: Array<{ id: GroupCategory; label: string; emoji: string }> = [
   { id: 'trip', label: 'Trip', emoji: '🏖️' },
@@ -1204,45 +1205,21 @@ export const GroupsScreen: React.FC = () => {
               <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14, marginBottom: 8 }}>
                 Default split
               </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {(
-                  [
-                    { id: 'equal', label: '= Equal' },
-                    { id: 'exact', label: '1.23 Exact' },
-                    { id: 'percentage', label: '% Percent' },
-                    { id: 'shares', label: '‖ Shares' },
-                  ] as Array<{ id: SplitMethod; label: string }>
-                ).map((opt) => {
-                  const active = (activeGroup?.defaultSplitMethod ?? 'equal') === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      onPress={() => {
-                        if (!activeGroup) return;
-                        void updateGroup({ ...activeGroup, defaultSplitMethod: opt.id });
-                      }}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: RADII.pill,
-                        borderWidth: 1,
-                        borderColor: active ? palette.primary : palette.border,
-                        backgroundColor: active ? palette.primary : palette.surfaceAlt,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: active ? palette.primaryText : palette.text,
-                          fontSize: 12,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <AnimatedSegmentedControl<SplitMethod>
+                options={[
+                  { value: 'equal', label: '= Equal' },
+                  { value: 'exact', label: '1.23 Exact' },
+                  { value: 'percentage', label: '% Percent' },
+                  { value: 'shares', label: '‖ Shares' },
+                ]}
+                value={activeGroup?.defaultSplitMethod ?? 'equal'}
+                onChange={(method) => {
+                  if (!activeGroup) return;
+                  void updateGroup({ ...activeGroup, defaultSplitMethod: method });
+                }}
+                palette={palette}
+                fontSize={12}
+              />
             </View>
 
             {/* Delete Group */}
@@ -1556,22 +1533,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  card: { borderRadius: RADII.lg, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
+  card: { borderRadius: CONTROLS.cardRadius, padding: SPACING.lg, marginBottom: SPACING.md, ...CARD_SHADOW },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACING.sm },
-  miniSettleBtn: { borderRadius: RADII.sm, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
+  miniSettleBtn: { height: CONTROLS.smallButtonHeight - 4, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   actionPill: {
-    borderRadius: RADII.pill,
+    height: CONTROLS.chipHeight + 4,
+    borderRadius: CONTROLS.chipRadius,
     paddingHorizontal: 16,
-    paddingVertical: 9,
     marginRight: SPACING.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthHeader: { fontSize: 14, fontWeight: '700', marginBottom: 8, marginLeft: 2 },
-  timelineCard: { borderRadius: RADII.md, padding: SPACING.md, marginBottom: SPACING.sm, ...CARD_SHADOW },
+  timelineCard: { borderRadius: CONTROLS.inputRadius, padding: SPACING.md, marginBottom: SPACING.sm, ...CARD_SHADOW },
   timelineRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   dateCol: { width: 34, alignItems: 'center' },
-  catBox: { width: 42, height: 42, borderRadius: RADII.sm, justifyContent: 'center', alignItems: 'center' },
+  catBox: { width: 42, height: 42, borderRadius: CONTROLS.iconBoxRadius, justifyContent: 'center', alignItems: 'center' },
   fab: {
     position: 'absolute',
     right: SPACING.lg,
@@ -1579,17 +1556,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: RADII.pill,
+    borderRadius: CONTROLS.chipRadius,
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
-  groupChip: { borderWidth: 1, borderRadius: RADII.pill, paddingHorizontal: 14, paddingVertical: 8, marginRight: SPACING.sm, alignItems: 'center', justifyContent: 'center' },
+  groupChip: { height: CONTROLS.chipHeight + 4, borderWidth: 1, borderRadius: CONTROLS.chipRadius, paddingHorizontal: 14, marginRight: SPACING.sm, alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
-  modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
+  modalCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
   modalTitle: { fontSize: 18, fontWeight: '800', marginBottom: SPACING.md },
   label: { ...TYPOGRAPHY.caption, marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: RADII.md, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
+  input: { minHeight: CONTROLS.inputHeight, borderWidth: 1, borderRadius: CONTROLS.inputRadius, paddingHorizontal: SPACING.md, paddingVertical: 11, marginBottom: SPACING.md },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm },
-  cancelBtn: { paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  saveBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.lg, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  cancelBtn: { height: CONTROLS.smallButtonHeight + 4, paddingHorizontal: 14, borderRadius: CONTROLS.smallButtonRadius, alignItems: 'center', justifyContent: 'center' },
+  saveBtn: { height: CONTROLS.smallButtonHeight + 4, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: SPACING.lg, alignItems: 'center', justifyContent: 'center' },
 });

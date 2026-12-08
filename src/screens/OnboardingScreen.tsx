@@ -16,11 +16,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { GlassSurface } from '../components/GlassSurface';
-import { parseMoneyInput } from '../domain/money';
+import { LanguagePickerDrawer } from '../components/LanguagePickerDrawer';
+import { formatMoney, parseMoneyInput } from '../domain/money';
 import { AccountType } from '../domain/types';
-import { useT } from '../i18n/translations';
-import { OnboardingSetupInput, useAppStore } from '../store/AppContext';
+import { LANGUAGE_LABELS, resolveLanguageCode, useT } from '../i18n/translations';
+import { OnboardingAccountDraft, OnboardingSetupInput, useAppStore } from '../store/AppContext';
 import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
 
 const APP_ICON = require('../../assets/icon.png');
@@ -28,7 +30,6 @@ const APP_ICON = require('../../assets/icon.png');
 const ACCOUNT_TYPE_OPTIONS: Array<{ type: AccountType; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
   { type: 'bank', label: 'Bank', icon: 'business-outline' },
   { type: 'cash', label: 'Cash', icon: 'cash-outline' },
-  { type: 'upi_wallet', label: 'UPI', icon: 'phone-portrait-outline' },
   { type: 'credit_card', label: 'Card', icon: 'card-outline' },
 ];
 
@@ -38,10 +39,12 @@ export const OnboardingScreen: React.FC = () => {
   const t = useT(settings.language);
 
   const [step, setStep] = useState<'welcome' | 'setup'>('welcome');
+  const [langDrawerOpen, setLangDrawerOpen] = useState(false);
   const [userName, setUserName] = useState('');
   const [accountType, setAccountType] = useState<AccountType>('bank');
   const [accountName, setAccountName] = useState('HDFC Bank');
   const [openingBalanceStr, setOpeningBalanceStr] = useState('0');
+  const [addedAccounts, setAddedAccounts] = useState<OnboardingAccountDraft[]>([]);
 
   // Welcome entrance & ambient animations
   const iconScale = useRef(new Animated.Value(0.75)).current;
@@ -210,6 +213,20 @@ export const OnboardingScreen: React.FC = () => {
     }
   };
 
+  const handleAddAnotherAccount = () => {
+    const parsedBal = parseMoneyInput(openingBalanceStr) ?? 0;
+    const balMinor = accountType === 'credit_card' ? -Math.abs(parsedBal) : parsedBal;
+    const draft: OnboardingAccountDraft = {
+      name: accountName.trim() || 'Account',
+      type: accountType,
+      openingBalanceMinor: balMinor,
+    };
+    setAddedAccounts((prev) => [...prev, draft]);
+    setAccountType('bank');
+    setAccountName('');
+    setOpeningBalanceStr('0');
+  };
+
   const handleFinishSetup = async (skipCustom = false) => {
     await requestNotificationPermission();
     if (skipCustom) {
@@ -217,11 +234,18 @@ export const OnboardingScreen: React.FC = () => {
       return;
     }
     const parsedBal = parseMoneyInput(openingBalanceStr) ?? 0;
+    const currentDraft: OnboardingAccountDraft | null =
+      accountName.trim().length > 0 || addedAccounts.length === 0
+        ? {
+            name: accountName.trim() || 'Bank Account',
+            type: accountType,
+            openingBalanceMinor: accountType === 'credit_card' ? -Math.abs(parsedBal) : parsedBal,
+          }
+        : null;
+    const finalAccounts = currentDraft ? [...addedAccounts, currentDraft] : addedAccounts;
     const setup: OnboardingSetupInput = {
       userName: userName.trim() || undefined,
-      accountName: accountName.trim() || 'Bank Account',
-      accountType,
-      openingBalanceMinor: accountType === 'credit_card' ? -Math.abs(parsedBal) : parsedBal,
+      accounts: finalAccounts,
       currency: settings.displayCurrency ?? 'INR',
     };
     await completeOnboarding(setup);
@@ -249,6 +273,14 @@ export const OnboardingScreen: React.FC = () => {
   ];
 
   if (step === 'setup') {
+    const selectedAccMeta =
+      ACCOUNT_TYPE_OPTIONS.find((o) => o.type === accountType) ?? ACCOUNT_TYPE_OPTIONS[0];
+    const typeLabelMap: Record<string, string> = {
+      bank: t.onboarding.typeBank,
+      cash: t.onboarding.typeCash,
+      credit_card: t.onboarding.typeCard,
+    };
+
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
@@ -261,109 +293,199 @@ export const OnboardingScreen: React.FC = () => {
               style={[styles.langBtn, { borderColor: palette.border, backgroundColor: palette.surface }]}
             >
               <Ionicons name="arrow-back" size={16} color={palette.text} />
-              <Text style={[styles.langText, { color: palette.text }]}>Back</Text>
+              <Text style={[styles.langText, { color: palette.text }]}>{t.onboarding.back}</Text>
             </Pressable>
-            <View style={[styles.badgePill, { backgroundColor: palette.primarySoft }]}>
-              <Text style={[styles.badgeText, { color: palette.primary }]}>STEP 2 OF 2</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={[styles.stepDot, { backgroundColor: palette.primarySoft }]} />
+              <View style={[styles.stepDotActive, { backgroundColor: palette.primary }]} />
+              <Text style={[styles.badgeText, { color: palette.primary, marginLeft: 4 }]}>2 / 2</Text>
             </View>
           </View>
 
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingVertical: SPACING.lg, gap: SPACING.md }}
+            contentContainerStyle={{ paddingVertical: SPACING.md, gap: SPACING.md }}
             showsVerticalScrollIndicator={false}
           >
-            <View style={{ marginBottom: SPACING.xs }}>
-              <Text style={[styles.setupTitle, { color: palette.text }]}>Set up your account</Text>
+            <View style={{ marginBottom: 2 }}>
+              <Text style={[styles.setupTitle, { color: palette.text }]}>{t.onboarding.setupTitle}</Text>
               <Text style={[styles.setupSub, { color: palette.textMuted }]}>
-                Create your primary account first so your balances, quick-add entries, and group splits are ready right away.
+                {t.onboarding.setupSubtitle}
               </Text>
             </View>
 
+            {/* 1. Profile Card */}
             <GlassSurface palette={palette} variant="card" style={styles.card}>
-              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Your Name (optional)</Text>
-              <TextInput
-                value={userName}
-                onChangeText={setUserName}
-                placeholder="e.g. Sunny (used to identify you in Groups)"
-                placeholderTextColor={palette.textMuted}
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
+                {t.onboarding.yourNameLabel}
+              </Text>
+              <View
                 style={[
-                  styles.input,
-                  { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface },
+                  styles.iconInputWrap,
+                  { borderColor: palette.border, backgroundColor: palette.surface, marginBottom: 0 },
                 ]}
+              >
+                <Ionicons name="person-outline" size={17} color={palette.textMuted} />
+                <TextInput
+                  value={userName}
+                  onChangeText={setUserName}
+                  placeholder={t.onboarding.yourNamePlaceholder}
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.iconInput, { color: palette.text }]}
+                />
+              </View>
+            </GlassSurface>
+
+            {/* 2. Added Accounts List (if any) */}
+            {addedAccounts.length > 0 ? (
+              <GlassSurface palette={palette} variant="card" style={styles.card}>
+                <Text style={[styles.fieldLabel, { color: palette.textMuted, marginBottom: 8 }]}>
+                  {t.onboarding.addedAccounts} ({addedAccounts.length})
+                </Text>
+                {addedAccounts.map((acc, idx) => {
+                  const meta =
+                    ACCOUNT_TYPE_OPTIONS.find((o) => o.type === acc.type) ?? ACCOUNT_TYPE_OPTIONS[0];
+                  return (
+                    <View
+                      key={`${acc.name}-${idx}`}
+                      style={[
+                        styles.addedAccRow,
+                        idx < addedAccounts.length - 1 && {
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <Ionicons name={meta.icon} size={17} color={palette.primary} />
+                        <View>
+                          <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
+                            {acc.name}
+                          </Text>
+                          <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                            {typeLabelMap[meta.type] ?? meta.label}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
+                          {formatMoney(acc.openingBalanceMinor)}
+                        </Text>
+                        <Pressable
+                          onPress={() =>
+                            setAddedAccounts((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          hitSlop={8}
+                        >
+                          <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+                        </Pressable>
+                      </View>
+                    </View>
+                  );
+                })}
+              </GlassSurface>
+            ) : null}
+
+            {/* 3. Account Details Form */}
+            <GlassSurface palette={palette} variant="card" style={styles.card}>
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
+                {t.onboarding.accountTypeLabel}
+              </Text>
+              <AnimatedSegmentedControl<AccountType>
+                options={ACCOUNT_TYPE_OPTIONS.map((opt) => ({
+                  value: opt.type,
+                  label: typeLabelMap[opt.type] ?? opt.label,
+                  icon: opt.icon,
+                }))}
+                value={accountType}
+                onChange={(nextType) => {
+                  setAccountType(nextType);
+                  if (nextType === 'cash' && accountName === 'HDFC Bank') setAccountName('Cash Wallet');
+                  else if (nextType === 'credit_card' && accountName === 'HDFC Bank') setAccountName('Credit Card');
+                  else if (nextType === 'bank' && (accountName === 'Cash Wallet' || accountName === 'Credit Card')) {
+                    setAccountName('HDFC Bank');
+                  }
+                }}
+                palette={palette}
+                fontSize={12}
+                style={{ marginBottom: SPACING.md }}
               />
 
-              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Account Type</Text>
-              <View style={styles.typeRow}>
-                {ACCOUNT_TYPE_OPTIONS.map((opt) => {
-                  const active = accountType === opt.type;
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
+                {t.onboarding.accountNameLabel}
+              </Text>
+              <View style={[styles.iconInputWrap, { borderColor: palette.border, backgroundColor: palette.surface }]}>
+                <Ionicons name={selectedAccMeta.icon} size={17} color={palette.textMuted} />
+                <TextInput
+                  value={accountName}
+                  onChangeText={setAccountName}
+                  placeholder={t.onboarding.accountNamePlaceholder}
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.iconInput, { color: palette.text }]}
+                />
+              </View>
+
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
+                {t.onboarding.openingBalanceLabel} (₹)
+              </Text>
+              <View
+                style={[
+                  styles.iconInputWrap,
+                  { borderColor: palette.border, backgroundColor: palette.surface, marginBottom: SPACING.sm },
+                ]}
+              >
+                <Ionicons name="cash-outline" size={17} color={palette.textMuted} />
+                <TextInput
+                  value={openingBalanceStr}
+                  onChangeText={setOpeningBalanceStr}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.iconInput, { color: palette.text }]}
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {['0', '5000', '10000', '50000'].map((amt) => {
+                  const active = openingBalanceStr === amt;
                   return (
                     <Pressable
-                      key={opt.type}
-                      onPress={() => {
-                        setAccountType(opt.type);
-                        if (opt.type === 'cash' && accountName === 'HDFC Bank') setAccountName('Cash Wallet');
-                        else if (opt.type === 'upi_wallet' && accountName === 'HDFC Bank') setAccountName('UPI Wallet');
-                        else if (opt.type === 'credit_card' && accountName === 'HDFC Bank') setAccountName('Credit Card');
-                      }}
+                      key={amt}
+                      onPress={() => setOpeningBalanceStr(amt)}
                       style={[
-                        styles.typeChip,
+                        styles.presetChip,
                         {
-                          backgroundColor: active ? palette.primary : palette.surfaceAlt,
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceAlt,
                           borderColor: active ? palette.primary : palette.border,
                         },
                       ]}
                     >
-                      <Ionicons
-                        name={opt.icon}
-                        size={14}
-                        color={active ? palette.primaryText : palette.text}
-                      />
                       <Text
                         style={{
-                          color: active ? palette.primaryText : palette.text,
+                          color: active ? palette.primary : palette.textMuted,
                           fontSize: 12,
                           fontWeight: '700',
                         }}
                       >
-                        {opt.label}
+                        ₹{Number(amt).toLocaleString('en-IN')}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
 
-              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Account Name</Text>
-              <TextInput
-                value={accountName}
-                onChangeText={setAccountName}
-                placeholder="e.g. HDFC Bank, SBI, Cash Wallet"
-                placeholderTextColor={palette.textMuted}
+              <Pressable
+                onPress={handleAddAnotherAccount}
                 style={[
-                  styles.input,
-                  { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface },
+                  styles.addAnotherBtn,
+                  { borderColor: palette.primary, backgroundColor: palette.primarySoft },
                 ]}
-              />
-
-              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>
-                Opening Balance (₹)
-              </Text>
-              <TextInput
-                value={openingBalanceStr}
-                onChangeText={setOpeningBalanceStr}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor={palette.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: palette.text,
-                    borderColor: palette.border,
-                    backgroundColor: palette.surface,
-                    marginBottom: 0,
-                  },
-                ]}
-              />
+              >
+                <Ionicons name="add-circle-outline" size={17} color={palette.primary} />
+                <Text style={{ color: palette.primary, fontSize: 13, fontWeight: '700' }}>
+                  {t.onboarding.addAnotherAccount}
+                </Text>
+              </Pressable>
             </GlassSurface>
           </ScrollView>
 
@@ -374,14 +496,16 @@ export const OnboardingScreen: React.FC = () => {
               accessibilityRole="button"
             >
               <Text style={[styles.primaryBtnText, { color: palette.primaryText }]}>
-                Create Account & Continue
+                {addedAccounts.length > 0
+                  ? `${t.onboarding.createAccountContinue} (${addedAccounts.length + (accountName.trim() ? 1 : 0)})`
+                  : t.onboarding.createAccountContinue}
               </Text>
               <Ionicons name="checkmark" size={18} color={palette.primaryText} />
             </Pressable>
 
             <Pressable onPress={() => void handleFinishSetup(true)} style={{ paddingVertical: 6 }}>
               <Text style={{ color: palette.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
-                Skip & use default accounts
+                {t.onboarding.skipSetup}
               </Text>
             </Pressable>
           </View>
@@ -441,13 +565,14 @@ export const OnboardingScreen: React.FC = () => {
           <Text style={[styles.badgeText, { color: palette.primary }]}>100% OFFLINE</Text>
         </View>
         <Pressable
-          onPress={() => updateSettings({ language: settings.language === 'en' ? 'hi' : 'en' })}
+          onPress={() => setLangDrawerOpen(true)}
           style={[styles.langBtn, { borderColor: palette.border, backgroundColor: palette.surface }]}
         >
           <Ionicons name="globe-outline" size={14} color={palette.primary} />
           <Text style={[styles.langText, { color: palette.primary }]}>
-            {settings.language === 'en' ? 'हिन्दी' : 'English'}
+            {LANGUAGE_LABELS[resolveLanguageCode(settings.language)]}
           </Text>
+          <Ionicons name="chevron-down" size={13} color={palette.primary} />
         </Pressable>
       </View>
 
@@ -592,6 +717,14 @@ export const OnboardingScreen: React.FC = () => {
           </Text>
         </Pressable>
       </Animated.View>
+
+      <LanguagePickerDrawer
+        visible={langDrawerOpen}
+        onClose={() => setLangDrawerOpen(false)}
+        selectedLanguage={settings.language}
+        onSelect={(lang) => void updateSettings({ language: lang })}
+        palette={palette}
+      />
     </SafeAreaView>
   );
 };
@@ -727,9 +860,59 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    marginBottom: 4,
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  stepDot: {
+    width: 14,
+    height: 6,
+    borderRadius: 3,
+  },
+  stepDotActive: {
+    width: 28,
+    height: 6,
+    borderRadius: 3,
+  },
+  iconInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: RADII.md,
+    paddingHorizontal: SPACING.md,
+    minHeight: 46,
+    marginBottom: SPACING.md,
+  },
+  iconInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 10,
+  },
+  presetChip: {
+    flex: 1,
+    height: 32,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addAnotherBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    marginTop: SPACING.md,
+  },
+  addedAccRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
   },
   input: {
     borderWidth: 1,

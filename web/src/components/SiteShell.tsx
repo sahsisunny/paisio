@@ -1,19 +1,17 @@
 import Link from 'next/link';
 import React from 'react';
+import { GooglePlayIcon } from './GooglePlayIcon';
 
 interface SiteShellProps {
   children: React.ReactNode;
   tag?: string;
-  apkUrl?: string;
 }
 
-const DEFAULT_APK_URL =
-  'https://github.com/sahsisunny/paisio/releases/download/v1.1.0/paisio-v1.1.0.apk';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sunnysahsi.paisio';
 
 export const SiteShell: React.FC<SiteShellProps> = ({
   children,
   tag = 'v1.1.0',
-  apkUrl = DEFAULT_APK_URL,
 }) => {
   return (
     <>
@@ -37,8 +35,9 @@ export const SiteShell: React.FC<SiteShellProps> = ({
             </a>
           </nav>
 
-          <a href={apkUrl} className="btn-primary">
-            Download APK ({tag})
+          <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="btn-primary">
+            <GooglePlayIcon size={16} />
+            <span>Get on Google Play</span>
           </a>
         </div>
       </header>

@@ -19,7 +19,7 @@ import {
   getAccountIcon,
   getCategoryIcon,
 } from '../theme/icons';
-import { CARD_SHADOW, RADII, SPACING, useThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, useThemePalette } from '../theme/tokens';
 import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 import { BottomDrawer } from './BottomDrawer';
 import { DateTimeField, formatDisplayTime } from './DateTimeField';
@@ -298,10 +298,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             {/* Type Segmented Pills */}
             <AnimatedSegmentedControl<TransactionType>
               options={[
-                { value: 'expense', label: 'Expense' },
-                { value: 'income', label: 'Income' },
-                { value: 'transfer', label: 'Transfer' },
-                { value: 'refund', label: 'Refund' },
+                { value: 'expense', label: t.ledger.expense },
+                { value: 'income', label: t.ledger.income },
+                { value: 'transfer', label: t.ledger.transfer },
+                { value: 'refund', label: t.ledger.refund },
               ]}
               value={entryType}
               onChange={handleTypeSwitch}
@@ -817,18 +817,19 @@ const styles = StyleSheet.create({
   },
   moreCard: { borderRadius: RADII.lg, padding: SPACING.md, marginBottom: SPACING.md, ...CARD_SHADOW },
   subInput: {
+    minHeight: CONTROLS.inputHeight - 6,
     borderWidth: 1,
-    borderRadius: RADII.sm,
+    borderRadius: CONTROLS.inputRadius,
     paddingHorizontal: 12,
     paddingVertical: 9,
     marginBottom: SPACING.md,
     fontSize: 13,
   },
   saveActions: { gap: SPACING.sm, marginTop: SPACING.xs },
-  primaryBtn: { borderRadius: RADII.md, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
-  secondaryBtn: { borderRadius: RADII.md, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
+  primaryBtn: { height: CONTROLS.buttonHeight, borderRadius: CONTROLS.buttonRadius, alignItems: 'center', justifyContent: 'center' },
+  secondaryBtn: { height: CONTROLS.buttonHeight, borderRadius: CONTROLS.buttonRadius, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   dialogBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: SPACING.xl },
-  dialogCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
-  iconPickBox: { width: 40, height: 40, borderRadius: RADII.sm, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  dialogCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
+  iconPickBox: { width: 40, height: 40, borderRadius: CONTROLS.iconBoxRadius, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
   dialogBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
 });

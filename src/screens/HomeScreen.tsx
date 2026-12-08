@@ -7,19 +7,13 @@ import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
-import {
-  computeCashFlow,
-  computeCategoryBreakdown,
-  computeNetWorth,
-  getPeriodDateRange,
-} from '../domain/insights';
+import { computeNetWorth } from '../domain/insights';
 import { formatMoney } from '../domain/money';
 import { convertMinorCurrency } from '../domain/p2Features';
-import { computeGroupBalances } from '../domain/splits';
 import { LoanInstallment, Transaction, TransactionType } from '../domain/types';
 import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
-import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -30,9 +24,6 @@ export const HomeScreen: React.FC = () => {
     transactions,
     loans,
     loanInstallments,
-    groups,
-    groupExpenses,
-    groupSettlements,
     recurringItems,
     markInstallmentPaid,
     postRecurringItem,
@@ -60,42 +51,6 @@ export const HomeScreen: React.FC = () => {
   );
 
   const today = new Date().toISOString().slice(0, 10);
-  const { startISO, endISO } = useMemo(() => getPeriodDateRange('monthly'), []);
-
-  const monthCashFlow = useMemo(
-    () => computeCashFlow(transactions, startISO, endISO),
-    [transactions, startISO, endISO]
-  );
-
-  const topCategory = useMemo(
-    () =>
-      computeCategoryBreakdown(
-        transactions,
-        categories,
-        groups,
-        groupExpenses,
-        startISO,
-        endISO,
-        settings.groupAnalyticsMode
-      )[0],
-    [transactions, categories, groups, groupExpenses, startISO, endISO, settings.groupAnalyticsMode]
-  );
-
-  const groupWidgetSummary = useMemo(() => {
-    const activeGroups = groups.filter((g) => !g.isDeleted);
-    let netMinor = 0;
-    for (const g of activeGroups) {
-      const bals = computeGroupBalances(g, groupExpenses, groupSettlements);
-      const self = bals.find((b) => b.isSelf);
-      if (self) netMinor += self.netBalanceMinor;
-    }
-    return { count: activeGroups.length, netMinor };
-  }, [groups, groupExpenses, groupSettlements]);
-
-  const activeLoansCount = useMemo(
-    () => loans.filter((l) => !l.isDeleted && l.status === 'active').length,
-    [loans]
-  );
   const dueSoonInsts = useMemo(() => {
     const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     return loanInstallments
@@ -150,7 +105,9 @@ export const HomeScreen: React.FC = () => {
         style={styles.heroCard}
       >
         <View style={styles.heroTop}>
-          <Text style={styles.heroLabel}>{t.home.netWorth}</Text>
+          <Text style={styles.heroLabel}>
+            {settings.userName ? `${settings.userName} · ${t.home.netWorth}` : t.home.netWorth}
+          </Text>
             <Pressable
               onPress={() => updateSettings({ hideBalances: !settings.hideBalances })}
               accessibilityRole="button"
@@ -161,7 +118,9 @@ export const HomeScreen: React.FC = () => {
                 size={15}
                 color="#FFFFFF"
               />
-              <Text style={styles.eyeToggle}>{settings.hideBalances ? 'Show' : 'Hide'}</Text>
+              <Text style={styles.eyeToggle}>
+                {settings.hideBalances ? t.common.show : t.common.hide}
+              </Text>
             </Pressable>
         </View>
         <Text style={[styles.heroValue, { fontVariant: ['tabular-nums'] }]}>
@@ -169,206 +128,77 @@ export const HomeScreen: React.FC = () => {
         </Text>
 
         <View style={styles.heroGrid}>
-          <View style={styles.heroMetric}>
-            <Text style={styles.metricLabel}>{t.home.liquidAssets}</Text>
-            <Text style={styles.metricValue}>{mask(netWorth.liquidAssetsMinor)}</Text>
-          </View>
-          <View style={styles.heroMetric}>
-            <Text style={styles.metricLabel}>{t.home.moneyLent}</Text>
-            <Text style={styles.metricValue}>{mask(netWorth.moneyLentOutstandingMinor)}</Text>
-          </View>
-          <View style={styles.heroMetric}>
-            <Text style={styles.metricLabel}>{t.home.loansOwed}</Text>
-            <Text style={styles.metricValue}>{mask(netWorth.loansBorrowedOutstandingMinor)}</Text>
-          </View>
-          <View style={styles.heroMetric}>
-            <Text style={styles.metricLabel}>{t.home.cardDues}</Text>
-            <Text style={styles.metricValue}>{mask(netWorth.creditCardDuesMinor)}</Text>
-          </View>
+          {[
+            [
+              { label: t.home.liquidAssets, value: mask(netWorth.liquidAssetsMinor) },
+              { label: t.home.moneyLent, value: mask(netWorth.moneyLentOutstandingMinor) },
+            ],
+            [
+              { label: t.home.loansOwed, value: mask(netWorth.loansBorrowedOutstandingMinor) },
+              { label: t.home.cardDues, value: mask(netWorth.creditCardDuesMinor) },
+            ],
+          ].map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.heroRow}>
+              {row.map((item) => (
+                <View key={item.label} style={styles.heroMetric}>
+                  <Text style={styles.metricLabel} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                  <Text
+                    style={[styles.metricValue, { fontVariant: ['tabular-nums'] }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {item.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ))}
         </View>
       </GlassSurface>
 
       {/* Quick-Add Bar */}
       <QuickAddBar />
 
-      {/* Quick Actions Strip */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.quickStrip}
-      >
-        {[
-          {
-            label: 'Add Expense',
-            icon: 'remove-circle-outline' as const,
-            color: palette.expense,
-            bg: palette.expenseSoft,
-            onPress: () => {
-              setEditingTx(null);
-              setComposerType('expense');
-              setComposerOpen(true);
-            },
-          },
-          {
-            label: 'Add Income',
-            icon: 'add-circle-outline' as const,
-            color: palette.income,
-            bg: palette.incomeSoft,
-            onPress: () => {
-              setEditingTx(null);
-              setComposerType('income');
-              setComposerOpen(true);
-            },
-          },
-          {
-            label: 'Split Bill',
-            icon: 'people-outline' as const,
-            color: palette.primary,
-            bg: palette.primarySoft,
-            onPress: () => router.push('/(tabs)/groups'),
-          },
-          {
-            label: 'Loans & EMI',
-            icon: 'card-outline' as const,
-            color: '#7C3AED',
-            bg: palette.surfaceAlt,
-            onPress: () => router.push('/(tabs)/loans'),
-          },
-          {
-            label: 'Analytics',
-            icon: 'pie-chart-outline' as const,
-            color: '#2563EB',
-            bg: palette.surfaceAlt,
-            onPress: () => router.push('/(tabs)/insights'),
-          },
-        ].map((act) => (
-          <Pressable
-            key={act.label}
-            onPress={act.onPress}
-            style={[
-              styles.quickActionPill,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
-          >
-            <View style={[styles.quickActionIcon, { backgroundColor: act.bg }]}>
-              <Ionicons name={act.icon} size={14} color={act.color} />
-            </View>
-            <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700' }}>{act.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Modern 2x2 Bento Widgets Grid */}
-      <View style={styles.widgetGrid}>
-        {/* Expenses & Cash Flow Widget */}
-        <Pressable onPress={() => router.push('/(tabs)/ledger')} style={styles.widgetCell}>
-          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
-            <View style={styles.widgetTop}>
-              <View style={[styles.widgetBadge, { backgroundColor: palette.expenseSoft }]}>
-                <Ionicons name="receipt-outline" size={15} color={palette.expense} />
-              </View>
-              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>This Month</Text>
-            </View>
-            <Text style={[styles.widgetValue, { color: palette.expense }]} numberOfLines={1}>
-              {mask(monthCashFlow.spendingMinor)}
-            </Text>
-            <View style={[styles.miniBarTrack, { backgroundColor: palette.surfaceAlt }]}>
-              <View
+      {/* Accounts Strip */}
+      {accounts.filter((a) => !a.isArchived && !a.isDeleted).length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.quickStrip}
+        >
+          {accounts
+            .filter((a) => !a.isArchived && !a.isDeleted)
+            .map((acc) => (
+              <Pressable
+                key={acc.id}
+                onPress={() => router.push('/(tabs)/insights')}
                 style={[
-                  styles.miniBarFill,
-                  {
-                    backgroundColor: palette.expense,
-                    width: `${Math.min(
-                      100,
-                      monthCashFlow.incomeMinor > 0
-                        ? Math.round((monthCashFlow.spendingMinor / monthCashFlow.incomeMinor) * 100)
-                        : monthCashFlow.spendingMinor > 0
-                        ? 100
-                        : 0
-                    )}%`,
-                  },
+                  styles.accountPill,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}
-              />
-            </View>
-            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
-              In: {mask(monthCashFlow.incomeMinor)}
-            </Text>
-          </GlassSurface>
-        </Pressable>
-
-        {/* Groups Balance Widget */}
-        <Pressable onPress={() => router.push('/(tabs)/groups')} style={styles.widgetCell}>
-          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
-            <View style={styles.widgetTop}>
-              <View style={[styles.widgetBadge, { backgroundColor: palette.primarySoft }]}>
-                <Ionicons name="people-outline" size={15} color={palette.primary} />
-              </View>
-              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Groups</Text>
-            </View>
-            <Text
-              style={[
-                styles.widgetValue,
-                {
-                  color:
-                    groupWidgetSummary.netMinor > 0
-                      ? palette.income
-                      : groupWidgetSummary.netMinor < 0
-                      ? palette.expense
-                      : palette.text,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {groupWidgetSummary.netMinor === 0
-                ? 'Settled'
-                : `${groupWidgetSummary.netMinor > 0 ? '+' : '-'}${mask(
-                    Math.abs(groupWidgetSummary.netMinor)
-                  )}`}
-            </Text>
-            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
-              {groupWidgetSummary.count} active group{groupWidgetSummary.count === 1 ? '' : 's'}
-            </Text>
-          </GlassSurface>
-        </Pressable>
-
-        {/* Analytics Widget */}
-        <Pressable onPress={() => router.push('/(tabs)/insights')} style={styles.widgetCell}>
-          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
-            <View style={styles.widgetTop}>
-              <View style={[styles.widgetBadge, { backgroundColor: palette.incomeSoft }]}>
-                <Ionicons name="pie-chart-outline" size={15} color={palette.income} />
-              </View>
-              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Analytics</Text>
-            </View>
-            <Text style={[styles.widgetValue, { color: palette.text }]} numberOfLines={1}>
-              {topCategory ? mask(topCategory.amountMinor) : '₹0'}
-            </Text>
-            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
-              {topCategory ? `Top: ${topCategory.categoryName}` : 'No spending yet'}
-            </Text>
-          </GlassSurface>
-        </Pressable>
-
-        {/* Loans & EMIs Widget */}
-        <Pressable onPress={() => router.push('/(tabs)/loans')} style={styles.widgetCell}>
-          <GlassSurface palette={palette} variant="card" style={styles.widgetCard}>
-            <View style={styles.widgetTop}>
-              <View style={[styles.widgetBadge, { backgroundColor: palette.warningSoft }]}>
-                <Ionicons name="card-outline" size={15} color={palette.warning} />
-              </View>
-              <Text style={[styles.widgetLabel, { color: palette.textMuted }]}>Loans & EMI</Text>
-            </View>
-            <Text style={[styles.widgetValue, { color: palette.text }]} numberOfLines={1}>
-              {activeLoansCount} Active
-            </Text>
-            <Text style={[styles.widgetSub, { color: palette.textMuted }]} numberOfLines={1}>
-              {dueSoonInsts.length > 0
-                ? `${dueSoonInsts.length} due this week`
-                : 'No EMIs due soon'}
-            </Text>
-          </GlassSurface>
-        </Pressable>
-      </View>
+              >
+                <Text style={{ fontSize: 13 }}>{acc.emoji}</Text>
+                <View>
+                  <Text style={{ color: palette.textMuted, fontSize: 10, fontWeight: '700' }}>
+                    {acc.name}
+                  </Text>
+                  <Text
+                    style={{
+                      color: acc.balanceMinor < 0 ? palette.expense : palette.text,
+                      fontSize: 12,
+                      fontWeight: '800',
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {mask(acc.balanceMinor)}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+        </ScrollView>
+      ) : null}
 
       {/* Due Soon: EMIs & Recurring */}
       <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 8, marginBottom: 8 }]}>
@@ -496,10 +326,19 @@ const styles = StyleSheet.create({
   heroLabel: { color: '#CCFBF1', fontSize: 13, fontWeight: '600', letterSpacing: 0.2 },
   eyeToggle: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   heroValue: { color: '#FFFFFF', ...TYPOGRAPHY.heroValue, marginVertical: SPACING.sm },
-  heroGrid: { flexDirection: 'row', justifyContent: 'space-between', marginTop: SPACING.md, gap: SPACING.sm },
-  heroMetric: { flex: 1 },
-  metricLabel: { color: '#99F6E4', fontSize: 11, fontWeight: '500' },
-  metricValue: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', marginTop: 3 },
+  heroGrid: { marginTop: SPACING.md, gap: SPACING.sm },
+  heroRow: { flexDirection: 'row', gap: SPACING.sm },
+  heroMetric: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+  },
+  metricLabel: { color: '#CCFBF1', fontSize: 12, fontWeight: '500' },
+  metricValue: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', marginTop: 2 },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -509,13 +348,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { ...TYPOGRAPHY.sectionTitle },
   actionLink: { fontSize: 13, fontWeight: '700' },
-  card: { borderRadius: RADII.lg, padding: SPACING.md, marginBottom: SPACING.sm, ...CARD_SHADOW },
+  card: { borderRadius: CONTROLS.cardRadius, padding: SPACING.md, marginBottom: SPACING.sm, ...CARD_SHADOW },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   cardTitle: { ...TYPOGRAPHY.cardTitle },
   cardSub: { ...TYPOGRAPHY.caption, marginTop: 3 },
   dupWarn: { fontSize: 11, fontWeight: '700', marginTop: SPACING.xs },
   propBtns: { flexDirection: 'row', gap: SPACING.xs },
-  smallBtn: { borderRadius: RADII.sm, paddingHorizontal: SPACING.md, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  smallBtn: { height: CONTROLS.smallButtonHeight, borderRadius: CONTROLS.smallButtonRadius, paddingHorizontal: SPACING.md, alignItems: 'center', justifyContent: 'center' },
   smallBtnText: { fontSize: 12, fontWeight: '700' },
   modalBackdrop: {
     flex: 1,
@@ -523,11 +362,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: SPACING.xl,
   },
-  modalCard: { borderRadius: RADII.xl, padding: SPACING.xl, ...CARD_SHADOW },
+  modalCard: { borderRadius: CONTROLS.modalRadius, padding: SPACING.xl, ...CARD_SHADOW },
   modalTitle: { fontSize: 18, fontWeight: '700', marginBottom: SPACING.sm },
   textArea: {
     borderWidth: 1,
-    borderRadius: RADII.md,
+    borderRadius: CONTROLS.inputRadius,
     padding: SPACING.md,
     minHeight: 88,
     textAlignVertical: 'top',
@@ -539,74 +378,14 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.sm,
     marginBottom: 4,
   },
-  quickActionPill: {
+  accountPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 10,
+    gap: 8,
+    paddingHorizontal: 12,
     paddingVertical: 7,
-  },
-  quickActionIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  widgetGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.sm,
-    marginBottom: SPACING.md,
-  },
-  widgetCell: {
-    width: '48.5%',
-  },
-  widgetCard: {
     borderRadius: RADII.lg,
-    padding: SPACING.md,
-    minHeight: 108,
-    justifyContent: 'space-between',
-    ...CARD_SHADOW,
-  },
-  widgetTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  widgetBadge: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  widgetLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  widgetValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 8,
-    fontVariant: ['tabular-nums'],
-  },
-  widgetSub: {
-    fontSize: 11,
-    fontWeight: '500',
-    marginTop: 4,
-  },
-  miniBarTrack: {
-    height: 5,
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginTop: 6,
-  },
-  miniBarFill: {
-    height: '100%',
-    borderRadius: 3,
+    borderWidth: 1,
   },
 });
 

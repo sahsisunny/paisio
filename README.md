@@ -2,6 +2,10 @@
 
 > **One private, offline-first place to record your money, split costs with people, and stay on top of every loan, EMI, and amount owed.** Built with React Native (Expo SDK 58 + Expo Router + TypeScript) for **iOS** and **Android**.
 >
+> <a href="https://play.google.com/store/apps/details?id=com.sunnysahsi.paisio" target="_blank"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="54" /></a>
+>
+> <a href="https://play.google.com/store/apps/details?id=com.sunnysahsi.paisio" target="_blank"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="54" /></a>
+>
 > 📖 **[Read the full Features & Visual Guide →](docs/FEATURES.md)**
 
 ---

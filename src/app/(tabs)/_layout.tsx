@@ -14,6 +14,8 @@ export default function TabsLayout() {
       tintColor={palette.primary}
       iconColor={{ default: palette.textMuted, selected: palette.primary }}
       backgroundColor={palette.surface}
+      labelVisibilityMode="labeled"
+      indicatorColor={palette.primarySoft}
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
