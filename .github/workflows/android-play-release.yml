@@ -45,18 +45,26 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Configure Google Play track (if manual dispatch)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.track != '' }}
+      - name: Configure Google Play track & Service Account
+        env:
+          GSA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
+          printf '%s' "$GSA_JSON" > ./google-play-service-account.json
           node -e '
             const fs = require("fs");
             const cfg = JSON.parse(fs.readFileSync("eas.json", "utf8"));
             cfg.submit = cfg.submit || {};
             cfg.submit.production = cfg.submit.production || {};
             cfg.submit.production.android = cfg.submit.production.android || {};
-            cfg.submit.production.android.track = "${{ inputs.track }}";
+            cfg.submit.production.android.serviceAccountKeyPath = "./google-play-service-account.json";
+            const track = "${{ inputs.track }}";
+            if (track) cfg.submit.production.android.track = track;
             fs.writeFileSync("eas.json", JSON.stringify(cfg, null, 2) + "\n");
           '
 
       - name: Build .aab & Auto-Submit to Google Play
         run: eas build --platform android --profile production --non-interactive --auto-submit
+
+      - name: Clean up Service Account key
+        if: always()
+        run: rm -f ./google-play-service-account.json
