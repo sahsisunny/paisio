@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
+import { FloatingActionPill } from '../components/FloatingActionPill';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
 import { filterTransactions } from '../domain/ledger';
@@ -45,6 +46,7 @@ export const LedgerScreen: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalInitialType, setModalInitialType] = useState<TransactionType>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -130,15 +132,6 @@ export const LedgerScreen: React.FC = () => {
             </Pressable>
           ) : null}
         </View>
-        <Pressable
-          onPress={() => {
-            setEditingTx(null);
-            setModalOpen(true);
-          }}
-          style={[styles.addBtn, { backgroundColor: palette.primary }]}
-        >
-          <Text style={[styles.addBtnText, { color: palette.primaryText }]}>{t.ledger.addEntry}</Text>
-        </Pressable>
       </View>
 
       <View style={styles.filterTriggerRow}>
@@ -413,10 +406,62 @@ export const LedgerScreen: React.FC = () => {
       <TransactionFormModal
         visible={modalOpen}
         editingTx={editingTx}
+        initialType={modalInitialType}
         onClose={() => {
           setModalOpen(false);
           setEditingTx(null);
         }}
+      />
+
+      <FloatingActionPill
+        palette={palette}
+        accessibilityLabel={t.ledger.addEntry}
+        actions={[
+          {
+            key: 'expense',
+            label: t.ledger.expense,
+            icon: 'arrow-up-outline',
+            color: palette.expense,
+            onPress: () => {
+              setEditingTx(null);
+              setModalInitialType('expense');
+              setModalOpen(true);
+            },
+          },
+          {
+            key: 'income',
+            label: t.ledger.income,
+            icon: 'arrow-down-outline',
+            color: palette.income,
+            onPress: () => {
+              setEditingTx(null);
+              setModalInitialType('income');
+              setModalOpen(true);
+            },
+          },
+          {
+            key: 'transfer',
+            label: t.ledger.transfer,
+            icon: 'swap-horizontal-outline',
+            color: palette.primary,
+            onPress: () => {
+              setEditingTx(null);
+              setModalInitialType('transfer');
+              setModalOpen(true);
+            },
+          },
+          {
+            key: 'refund',
+            label: t.ledger.refund,
+            icon: 'return-up-back-outline',
+            color: '#0EA5E9',
+            onPress: () => {
+              setEditingTx(null);
+              setModalInitialType('refund');
+              setModalOpen(true);
+            },
+          },
+        ]}
       />
     </View>
   );

@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
+import { FloatingActionPill } from '../components/FloatingActionPill';
 import {
   buildPoliteReminderMessage,
   computeEmiMinor,
@@ -195,10 +196,11 @@ export const LoansScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
-    >
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <ScrollView
+        style={[styles.container, { backgroundColor: palette.bg }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
+      >
       {/* Sub-tabs */}
       <AnimatedSegmentedControl<LoanSubTab>
         options={[
@@ -247,17 +249,6 @@ export const LoansScreen: React.FC = () => {
               />
             </GlassSurface>
           ) : null}
-
-          <Pressable
-            onPress={() => {
-              setDirection(subTab === 'lent' ? 'lent' : 'borrowed');
-              setKind(subTab === 'lent' ? 'informal' : 'personal');
-              setNewLoanModal(true);
-            }}
-            style={[styles.addLoanBtn, { backgroundColor: palette.primarySoft }]}
-          >
-            <Text style={{ color: palette.primary, fontWeight: '700' }}>{t.loans.newLoan}</Text>
-          </Pressable>
         </>
       ) : null}
 
@@ -755,9 +746,41 @@ export const LoansScreen: React.FC = () => {
               {editingLoan ? 'Save Changes' : 'Create Loan & Generate Schedule'}
             </Text>
           </Pressable>
-        </ScrollView>
-      </BottomDrawer>
-    </ScrollView>
+          </ScrollView>
+        </BottomDrawer>
+      </ScrollView>
+
+      {subTab !== 'cards' ? (
+        <FloatingActionPill
+          palette={palette}
+          accessibilityLabel={t.loans.newLoan}
+          actions={[
+            {
+              key: 'borrowed',
+              label: t.loans.borrowed,
+              icon: 'arrow-down-outline',
+              color: palette.expense,
+              onPress: () => {
+                setDirection('borrowed');
+                setKind('personal');
+                setNewLoanModal(true);
+              },
+            },
+            {
+              key: 'lent',
+              label: t.loans.lent,
+              icon: 'arrow-up-outline',
+              color: palette.income,
+              onPress: () => {
+                setDirection('lent');
+                setKind('informal');
+                setNewLoanModal(true);
+              },
+            },
+          ]}
+        />
+      ) : null}
+    </View>
   );
 };
 

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppUpdateBanner } from '../components/AppUpdateBanner';
+import { FloatingActionPill } from '../components/FloatingActionPill';
 import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
@@ -93,11 +94,12 @@ export const HomeScreen: React.FC = () => {
       : formatMoney(convertMinorCurrency(minor, 'INR', displayCurr), displayCurr);
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <ScrollView
+        style={[styles.container, { backgroundColor: palette.bg }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
+        keyboardShouldPersistTaps="handled"
+      >
       <AppUpdateBanner palette={palette} />
 
       {/* Net Worth Hero Card */}
@@ -281,15 +283,6 @@ export const HomeScreen: React.FC = () => {
         <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 12 }]}>
           {t.home.recentTransactions}
         </Text>
-        <Pressable
-          onPress={() => {
-            setEditingTx(null);
-            setComposerOpen(true);
-          }}
-          style={[styles.smallBtn, { backgroundColor: palette.primarySoft, marginTop: 12 }]}
-        >
-          <Text style={[styles.smallBtnText, { color: palette.primary }]}>{t.ledger.addEntry}</Text>
-        </Pressable>
       </View>
 
       {recentTxs.map((tx) => (
@@ -308,16 +301,68 @@ export const HomeScreen: React.FC = () => {
         />
       ))}
 
-      <TransactionFormModal
-        visible={composerOpen}
-        editingTx={editingTx}
-        initialType={composerType}
-        onClose={() => {
-          setComposerOpen(false);
-          setEditingTx(null);
-        }}
+        <TransactionFormModal
+          visible={composerOpen}
+          editingTx={editingTx}
+          initialType={composerType}
+          onClose={() => {
+            setComposerOpen(false);
+            setEditingTx(null);
+          }}
+        />
+      </ScrollView>
+
+      <FloatingActionPill
+        palette={palette}
+        accessibilityLabel={t.ledger.addEntry}
+        actions={[
+          {
+            key: 'expense',
+            label: t.ledger.expense,
+            icon: 'arrow-up-outline',
+            color: palette.expense,
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('expense');
+              setComposerOpen(true);
+            },
+          },
+          {
+            key: 'income',
+            label: t.ledger.income,
+            icon: 'arrow-down-outline',
+            color: palette.income,
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('income');
+              setComposerOpen(true);
+            },
+          },
+          {
+            key: 'transfer',
+            label: t.ledger.transfer,
+            icon: 'swap-horizontal-outline',
+            color: palette.primary,
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('transfer');
+              setComposerOpen(true);
+            },
+          },
+          {
+            key: 'refund',
+            label: t.ledger.refund,
+            icon: 'return-up-back-outline',
+            color: '#0EA5E9',
+            onPress: () => {
+              setEditingTx(null);
+              setComposerType('refund');
+              setComposerOpen(true);
+            },
+          },
+        ]}
       />
-    </ScrollView>
+    </View>
   );
 };
 

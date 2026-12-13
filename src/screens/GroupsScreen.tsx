@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
 import { GlassSurface } from '../components/GlassSurface';
+import { FloatingActionPill } from '../components/FloatingActionPill';
 import { GroupExpenseComposer } from '../components/GroupExpenseComposer';
 import { generateId } from '../domain/ledger';
 import { formatMoney, parseMoneyInput } from '../domain/money';
@@ -823,26 +824,35 @@ export const GroupsScreen: React.FC = () => {
         </ScrollView>
       ) : null}
 
-      {/* Floating + Add expense button */}
-      {activeGroup ? (
-        <Pressable
-          onPress={() => {
-            setEditingExpense(null);
-            setComposerOpen(true);
-          }}
-          style={[
-            styles.fab,
-            {
-              backgroundColor: palette.income,
-              bottom: Math.max(insets.bottom, 16) + 76,
-              ...CARD_SHADOW,
-            },
-          ]}
-        >
-          <Ionicons name="receipt-outline" size={18} color="#FFFFFF" />
-          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>Add expense</Text>
-        </Pressable>
-      ) : null}
+      {/* Floating + button with Split Expense & Create Group */}
+      <FloatingActionPill
+        palette={palette}
+        backgroundColor={palette.income}
+        accessibilityLabel={t.groups.addExpense}
+        actions={[
+          ...(activeGroup
+            ? [
+                {
+                  key: 'split_expense',
+                  label: t.groups.addExpense,
+                  icon: 'receipt-outline' as const,
+                  color: palette.income,
+                  onPress: () => {
+                    setEditingExpense(null);
+                    setComposerOpen(true);
+                  },
+                },
+              ]
+            : []),
+          {
+            key: 'create_group',
+            label: t.groups.createGroup,
+            icon: 'people-outline' as const,
+            color: palette.primary,
+            onPress: () => setNewGroupModal(true),
+          },
+        ]}
+      />
 
       {/* Modern Splitwise-style Add/Edit Expense Composer */}
       {activeGroup ? (

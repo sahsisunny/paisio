@@ -5,26 +5,40 @@ import {
   Account,
   Budget,
   CaptureProposal,
+  CategorizationRule,
   Category,
+  CurrencyCode,
   Group,
   GroupExpense,
   GroupSettlement,
   Loan,
   LoanInstallment,
+  ManualAsset,
   PaymentRail,
   RecurringItem,
+  SavingsGoal,
   Transaction,
   TransactionType,
 } from './types';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
+
+export interface BackupSettingsSnapshot {
+  language?: string;
+  themeMode?: 'system' | 'light' | 'dark';
+  hideBalances?: boolean;
+  groupAnalyticsMode?: 'my_share' | 'cash_paid';
+  displayCurrency?: CurrencyCode;
+  userName?: string;
+}
 
 export interface PaisioBackupPayload {
   schemaVersion: number;
   app: 'paisio';
   exportedAt: string;
-  dedupeSecret: string;
+  dedupeSecret?: string;
   includeAttachments: boolean;
+  settings?: BackupSettingsSnapshot;
   data: {
     accounts: Account[];
     categories: Category[];
@@ -36,6 +50,9 @@ export interface PaisioBackupPayload {
     loanInstallments: LoanInstallment[];
     budgets: Budget[];
     recurringItems: RecurringItem[];
+    goals?: SavingsGoal[];
+    assets?: ManualAsset[];
+    rules?: CategorizationRule[];
   };
 }
 
@@ -134,6 +151,117 @@ export function encryptBackup(payload: PaisioBackupPayload, passphrase: string):
   };
 }
 
+export interface BackupSummary {
+  schemaVersion: number;
+  exportedAt: string;
+  accounts: number;
+  transactions: number;
+  groups: number;
+  loans: number;
+  budgets: number;
+  goals: number;
+  assets: number;
+  rules: number;
+}
+
+export type ParsedBackupFile =
+  | { kind: 'encrypted'; envelope: EncryptedBackupEnvelope }
+  | { kind: 'plain'; payload: PaisioBackupPayload };
+
+const COLLECTION_KEYS = [
+  'accounts',
+  'categories',
+  'transactions',
+  'groups',
+  'groupExpenses',
+  'groupSettlements',
+  'loans',
+  'loanInstallments',
+  'budgets',
+  'recurringItems',
+  'goals',
+  'assets',
+  'rules',
+] as const;
+
+/**
+ * Validates and normalizes an untrusted backup object (v1 or v2).
+ * Throws a descriptive error without mutating any app state if invalid.
+ */
+export function validateBackupPayload(raw: unknown): PaisioBackupPayload {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Backup file is empty or not a JSON object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.app !== 'paisio') {
+    throw new Error('Selected file is not a Paisio backup.');
+  }
+  if (typeof obj.schemaVersion !== 'number' || obj.schemaVersion < 1 || obj.schemaVersion > BACKUP_SCHEMA_VERSION) {
+    throw new Error(`Unsupported backup version (${String(obj.schemaVersion)}). Please update Paisio.`);
+  }
+  if (!obj.data || typeof obj.data !== 'object') {
+    throw new Error('Backup file is missing its data section.');
+  }
+  const data = obj.data as Record<string, unknown>;
+  for (const key of COLLECTION_KEYS) {
+    const val = data[key];
+    if (val === undefined) continue;
+    if (!Array.isArray(val)) {
+      throw new Error(`Backup "${key}" collection is corrupted.`);
+    }
+    for (const item of val) {
+      if (!item || typeof item !== 'object' || typeof (item as { id?: unknown }).id !== 'string') {
+        throw new Error(`Backup "${key}" contains an invalid record.`);
+      }
+    }
+  }
+  return obj as unknown as PaisioBackupPayload;
+}
+
+export function summarizeBackupPayload(payload: PaisioBackupPayload): BackupSummary {
+  const d = payload.data;
+  return {
+    schemaVersion: payload.schemaVersion,
+    exportedAt: payload.exportedAt,
+    accounts: d.accounts?.length ?? 0,
+    transactions: d.transactions?.length ?? 0,
+    groups: d.groups?.length ?? 0,
+    loans: d.loans?.length ?? 0,
+    budgets: d.budgets?.length ?? 0,
+    goals: d.goals?.length ?? 0,
+    assets: d.assets?.length ?? 0,
+    rules: d.rules?.length ?? 0,
+  };
+}
+
+/**
+ * Parses raw backup file text (stripping UTF-8 BOM if present) and identifies
+ * whether it is an encrypted `.paisio` envelope or a plain JSON backup.
+ */
+export function parseBackupFileText(rawText: string): ParsedBackupFile {
+  const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
+    throw new Error('Selected backup file is empty.');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Selected file is not valid JSON.');
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Selected file is not a valid Paisio backup.');
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.format === 'paisio-encrypted-v1') {
+    if (typeof obj.salt !== 'string' || typeof obj.mac !== 'string' || typeof obj.ciphertextBase64 !== 'string') {
+      throw new Error('Encrypted backup file is corrupted or incomplete.');
+    }
+    return { kind: 'encrypted', envelope: obj as unknown as EncryptedBackupEnvelope };
+  }
+  return { kind: 'plain', payload: validateBackupPayload(parsed) };
+}
+
 /**
  * Decrypts and verifies an EncryptedBackupEnvelope. Throws on wrong passphrase or tampering.
  */
@@ -153,11 +281,8 @@ export function decryptBackup(envelope: EncryptedBackupEnvelope, passphrase: str
   if (expectedMac !== envelope.mac) {
     throw new Error('Invalid passphrase or corrupted backup file');
   }
-  const parsed = JSON.parse(json) as PaisioBackupPayload;
-  if (parsed.app !== 'paisio' || typeof parsed.schemaVersion !== 'number') {
-    throw new Error('Invalid Paisio backup payload');
-  }
-  return parsed;
+  const parsed = JSON.parse(json);
+  return validateBackupPayload(parsed);
 }
 
 const CSV_HEADER = [

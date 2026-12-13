@@ -146,19 +146,68 @@ export async function replaceCollection<T extends { id: string; updatedAt?: stri
   collection: CollectionName,
   items: T[]
 ): Promise<void> {
+  const deduped = deduplicateById(items);
   if (Platform.OS === 'web') {
-    webSet(`paisio_col_${collection}`, JSON.stringify(items));
+    webSet(`paisio_col_${collection}`, JSON.stringify(deduped));
     return;
   }
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM kv_entities WHERE collection = ?', [collection]);
-    for (const item of items) {
+    for (const item of deduped) {
       const updatedAt = item.updatedAt ?? new Date().toISOString();
       await db.runAsync(
-        'INSERT INTO kv_entities (collection, id, payload, updated_at) VALUES (?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO kv_entities (collection, id, payload, updated_at) VALUES (?, ?, ?, ?)',
         [collection, item.id, JSON.stringify(item), updatedAt]
       );
+    }
+  });
+}
+
+function deduplicateById<T extends { id: string }>(items: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (item && typeof item.id === 'string' && item.id.length > 0) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Atomically replaces multiple collections in a single SQLite transaction.
+ * Prevents concurrent `withTransactionAsync` errors and guarantees all-or-nothing
+ * restore so existing user data is never left half-written on failure.
+ */
+export async function restoreCollectionsAtomic(
+  collections: Partial<Record<CollectionName, Array<{ id: string; updatedAt?: string }>>>
+): Promise<void> {
+  const entries = Object.entries(collections) as Array<
+    [CollectionName, Array<{ id: string; updatedAt?: string }> | undefined]
+  >;
+
+  if (Platform.OS === 'web') {
+    for (const [collection, items] of entries) {
+      if (!items) continue;
+      webSet(`paisio_col_${collection}`, JSON.stringify(deduplicateById(items)));
+    }
+    return;
+  }
+
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const fallbackNow = new Date().toISOString();
+    for (const [collection, items] of entries) {
+      if (!items) continue;
+      const deduped = deduplicateById(items);
+      await db.runAsync('DELETE FROM kv_entities WHERE collection = ?', [collection]);
+      for (const item of deduped) {
+        const updatedAt = item.updatedAt ?? fallbackNow;
+        await db.runAsync(
+          'INSERT OR REPLACE INTO kv_entities (collection, id, payload, updated_at) VALUES (?, ?, ?, ?)',
+          [collection, item.id, JSON.stringify(item), updatedAt]
+        );
+      }
     }
   });
 }

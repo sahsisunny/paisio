@@ -5,10 +5,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GlassContainer, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import {
   Alert,
   Animated,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,13 +27,16 @@ import { ExplainModal } from '../components/ExplainModal';
 import { GlassSurface } from '../components/GlassSurface';
 import { LegalDocId, LegalDocModal } from '../components/LegalDocModal';
 import { AnalyticsExtras, SettingsExtras } from '../components/P1P3InsightsBlocks';
+import { SystemLockIcon, SystemLockIconKind, resolveLockIconKind } from '../components/SystemLockIcon';
 import {
   EncryptedBackupEnvelope,
   PaisioBackupPayload,
   decryptBackup,
   encryptBackup,
   exportTransactionsToCsv,
+  parseBackupFileText,
   parseCsvImport,
+  summarizeBackupPayload,
 } from '../domain/backup';
 import {
   AnalyticsPeriod,
@@ -49,9 +54,8 @@ import {
   generateHtmlReport,
 } from '../domain/p2Features';
 import { Account, AccountType, CurrencyCode, LoanInstallment, Transaction } from '../domain/types';
-import { useT } from '../i18n/translations';
-import { savePin } from '../storage/secure';
-import { useAppStore } from '../store/AppContext';
+import { resolveLanguageCode, useT } from '../i18n/translations';
+import { AppLockMethod, AppLockTimeoutSeconds, useAppStore } from '../store/AppContext';
 import { getAccountIcon, getCategoryIcon } from '../theme/icons';
 import { CARD_SHADOW, CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
@@ -180,8 +184,12 @@ export const InsightsScreen: React.FC = () => {
     rawEnvelope?: EncryptedBackupEnvelope;
   } | null>(null);
   const [passphrase, setPassphrase] = useState('');
-  const [pinModal, setPinModal] = useState(false);
-  const [pinValue, setPinValue] = useState('');
+  const [encryptExport, setEncryptExport] = useState(false);
+  const [restorePreview, setRestorePreview] = useState<{
+    payload: PaisioBackupPayload;
+    sourceLabel: string;
+  } | null>(null);
+  const [isRestoring, setIsRestoring] = useState(false);
   const [budgetModal, setBudgetModal] = useState(false);
   const [budgetCatId, setBudgetCatId] = useState('cat_food');
   const [budgetLimit, setBudgetLimit] = useState('10000');
@@ -191,6 +199,13 @@ export const InsightsScreen: React.FC = () => {
   const [accType, setAccType] = useState<AccountType>('bank');
   const [accBalance, setAccBalance] = useState('0');
   const [currencyDrawer, setCurrencyDrawer] = useState(false);
+  const [lockIconKind, setLockIconKind] = useState<SystemLockIconKind>('passcode');
+
+  useEffect(() => {
+    void LocalAuthentication.supportedAuthenticationTypesAsync()
+      .then((types) => setLockIconKind(resolveLockIconKind(types)))
+      .catch(() => {});
+  }, []);
 
   const CURRENCY_META: Record<string, string> = {
     INR: 'Indian Rupee (₹)',
@@ -211,29 +226,23 @@ export const InsightsScreen: React.FC = () => {
     }
   };
 
-  const handleExportEncrypted = async () => {
-    if (passphrase.length < 4) {
-      Alert.alert('Passphrase too short', 'Enter at least 4 characters.');
-      return;
-    }
+  const handleExportBackup = async () => {
     const payload = buildBackupPayload(true);
-    const encrypted = encryptBackup(payload, passphrase);
-    await shareTextFile(
-      `paisio-backup-${new Date().toISOString().slice(0, 10)}.paisio`,
-      JSON.stringify(encrypted)
-    );
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (encryptExport) {
+      if (passphrase.length < 4) {
+        Alert.alert(t.insights.passphraseTooShortTitle, t.insights.passphraseTooShortBody);
+        return;
+      }
+      const encrypted = encryptBackup(payload, passphrase);
+      await shareTextFile(`paisio-backup-${dateStamp}.paisio`, JSON.stringify(encrypted));
+    } else {
+      await shareTextFile(`paisio-backup-${dateStamp}.json`, JSON.stringify(payload, null, 2));
+    }
     await updateSettings({ lastBackupAt: new Date().toISOString() });
     setPassphrase('');
+    setEncryptExport(false);
     setPassphraseModal(null);
-  };
-
-  const handleExportJson = async () => {
-    const payload = buildBackupPayload(true);
-    await shareTextFile(
-      `paisio-export-${new Date().toISOString().slice(0, 10)}.json`,
-      JSON.stringify(payload, null, 2)
-    );
-    await updateSettings({ lastBackupAt: new Date().toISOString() });
   };
 
   const performBackupAndReset = async () => {
@@ -344,17 +353,21 @@ export const InsightsScreen: React.FC = () => {
     if (!res || res.canceled || !res.assets?.[0]) return;
     try {
       const raw = await FileSystem.readAsStringAsync(res.assets[0].uri);
-      const parsed = JSON.parse(raw);
-      if (parsed.format === 'paisio-encrypted-v1') {
-        setPassphraseModal({ mode: 'restore', rawEnvelope: parsed });
-      } else if (parsed.app === 'paisio') {
-        await restoreBackupPayload(parsed as PaisioBackupPayload);
-        Alert.alert('Restored', 'Backup restored successfully.');
+      const parsedFile = parseBackupFileText(raw);
+      if (parsedFile.kind === 'encrypted') {
+        setPassphrase('');
+        setPassphraseModal({ mode: 'restore', rawEnvelope: parsedFile.envelope });
       } else {
-        Alert.alert('Invalid file', 'Selected file is not a valid Paisio backup.');
+        setRestorePreview({
+          payload: parsedFile.payload,
+          sourceLabel: t.insights.exportJson,
+        });
       }
-    } catch {
-      Alert.alert('Error', 'Could not read backup file.');
+    } catch (err) {
+      Alert.alert(
+        t.insights.restoreFailedTitle,
+        err instanceof Error ? err.message : 'Could not read backup file.'
+      );
     }
   };
 
@@ -362,56 +375,180 @@ export const InsightsScreen: React.FC = () => {
     if (!passphraseModal?.rawEnvelope) return;
     try {
       const payload = decryptBackup(passphraseModal.rawEnvelope, passphrase);
-      await restoreBackupPayload(payload);
       setPassphrase('');
       setPassphraseModal(null);
-      Alert.alert('Restored', 'Encrypted backup restored successfully.');
+      setRestorePreview({
+        payload,
+        sourceLabel: t.insights.exportEncrypted,
+      });
     } catch (e) {
-      Alert.alert('Restore Failed', (e as Error).message);
+      Alert.alert(
+        t.insights.decryptionFailedTitle,
+        e instanceof Error ? e.message : 'Invalid passphrase.'
+      );
+    }
+  };
+
+  const executeRestore = async (backupCurrentFirst: boolean) => {
+    if (!restorePreview || isRestoring) return;
+    setIsRestoring(true);
+    try {
+      if (backupCurrentFirst) {
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `paisio-pre-restore-backup-${timestamp}.json`;
+        const backupDir = FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? '';
+        const uri = `${backupDir}${filename}`;
+        const currentPayload = buildBackupPayload(true);
+        await FileSystem.writeAsStringAsync(uri, JSON.stringify(currentPayload, null, 2), { encoding: 'utf8' });
+        try {
+          if (await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(uri, {
+              mimeType: 'application/json',
+              dialogTitle: t.insights.backupCurrentAndRestore,
+            });
+          }
+        } catch {
+          // Local safety backup is already saved at `uri`
+        }
+      }
+
+      const summary = summarizeBackupPayload(restorePreview.payload);
+      await restoreBackupPayload(restorePreview.payload);
+      setRestorePreview(null);
+      Alert.alert(
+        t.insights.backupRestoredTitle,
+        `${summary.accounts} ${t.insights.accounts} · ${summary.transactions} ${t.tabs.ledger} · ${summary.groups} ${t.tabs.groups} · ${summary.loans} ${t.tabs.loans}`
+      );
+    } catch (err) {
+      Alert.alert(
+        t.insights.restoreFailedTitle,
+        err instanceof Error ? err.message : 'Could not restore backup. Your existing data was not modified.'
+      );
+    } finally {
+      setIsRestoring(false);
     }
   };
 
   const handleToggleAppLock = async (enabled: boolean) => {
-    if (!enabled) {
-      await updateSettings({ appLockEnabled: false });
-      return;
-    }
-
     try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      if (hasHardware && enrolled) {
-        const res = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Enable Biometric App Lock',
-          fallbackLabel: 'Use Passcode',
-          disableDeviceFallback: false,
-        });
-        if (res.success) {
-          await updateSettings({ appLockEnabled: true });
-          return;
-        }
+      const enrolledLevel = await LocalAuthentication.getEnrolledLevelAsync();
+      if (enabled && enrolledLevel === LocalAuthentication.SecurityLevel.NONE) {
+        Alert.alert(
+          t.insights.noDeviceLockTitle,
+          t.insights.noDeviceLockBody,
+          [
+            { text: t.common.cancel, style: 'cancel' },
+            { text: t.insights.openSettings, onPress: () => void Linking.openSettings() },
+          ]
+        );
         return;
       }
-    } catch {
-      // Fallback to PIN setup if biometrics unavailable
-    }
 
-    setPinModal(true);
+      if (enrolledLevel !== LocalAuthentication.SecurityLevel.NONE) {
+        const res = await LocalAuthentication.authenticateAsync({
+          promptMessage: enabled
+            ? t.insights.enableSystemLockPrompt
+            : t.insights.disableSystemLockPrompt,
+          fallbackLabel: t.lock.useDevicePasscode,
+          disableDeviceFallback: false,
+        });
+        if (!res.success) return;
+      }
+
+      await updateSettings({ appLockEnabled: enabled });
+    } catch {
+      Alert.alert(t.insights.authUnavailableTitle, t.insights.authUnavailableBody);
+    }
   };
 
   const displayCurr = settings.displayCurrency || 'INR';
   const fmt = (inrMinor: number, opts?: { showDecimals?: boolean; showSign?: boolean }) =>
     formatMoney(convertMinorCurrency(inrMinor, 'INR', displayCurr), displayCurr, opts);
 
-  const handleSavePin = async () => {
-    if (pinValue.length < 4) {
-      Alert.alert('Invalid PIN', 'Enter a 4-digit PIN.');
-      return;
+  const useLiquidGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+
+  const renderGlassPillToggle = <T extends string | number>(
+    options: Array<{ value: T; label: string }>,
+    currentValue: T,
+    onSelect: (val: T) => void
+  ) => {
+    const pills = options.map((opt) => {
+      const active = currentValue === opt.value;
+      if (Platform.OS === 'ios') {
+        return (
+          <GlassSurface
+            key={String(opt.value)}
+            palette={palette}
+            variant="pill"
+            interactive
+            tintColor={active ? palette.primary : undefined}
+            style={{ borderRadius: RADII.pill }}
+          >
+            <Pressable
+              onPress={() => onSelect(opt.value)}
+              style={[
+                styles.pill,
+                {
+                  backgroundColor: useLiquidGlass
+                    ? 'transparent'
+                    : active
+                      ? palette.primary
+                      : 'transparent',
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={{
+                  color: active ? palette.primaryText : palette.text,
+                  fontSize: 12,
+                  fontWeight: '600',
+                }}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          </GlassSurface>
+        );
+      }
+
+      return (
+        <Pressable
+          key={String(opt.value)}
+          onPress={() => onSelect(opt.value)}
+          style={[
+            styles.pill,
+            {
+              backgroundColor: active ? palette.primary : palette.surfaceAlt,
+              borderWidth: 1,
+              borderColor: active ? palette.primary : palette.border,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
+        >
+          <Text
+            style={{
+              color: active ? palette.primaryText : palette.text,
+              fontSize: 12,
+              fontWeight: '600',
+            }}
+          >
+            {opt.label}
+          </Text>
+        </Pressable>
+      );
+    });
+
+    if (useLiquidGlass) {
+      return (
+        <GlassContainer spacing={8} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {pills}
+        </GlassContainer>
+      );
     }
-    await savePin(pinValue);
-    await updateSettings({ appLockEnabled: true });
-    setPinValue('');
-    setPinModal(false);
+    return <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{pills}</View>;
   };
 
   return (
@@ -680,27 +817,6 @@ export const InsightsScreen: React.FC = () => {
         </>
       ) : (
         <>
-          {/* Vault Status Banner */}
-          <GlassSurface
-            palette={palette}
-            variant="hero"
-            tintColor={palette.isDark ? 'rgba(15, 118, 110, 0.4)' : 'rgba(204, 251, 241, 0.7)'}
-            style={styles.vaultBanner}
-          >
-            <View style={[styles.vaultIcon, { backgroundColor: palette.primary }]}>
-              <Ionicons name="shield-checkmark" size={22} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: palette.text, fontSize: 15, fontWeight: '800' }}>
-                Local-First Encrypted Vault
-              </Text>
-              <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
-                {t.insights.lastBackup}:{' '}
-                {settings.lastBackupAt ? settings.lastBackupAt.slice(0, 10) : t.insights.never} · Zero Telemetry
-              </Text>
-            </View>
-          </GlassSurface>
-
           {/* Accounts & Wallets */}
           <View style={styles.sectionLabelRow}>
             <Text style={[styles.groupLabel, { color: palette.textMuted }]}>ACCOUNTS & WALLETS</Text>
@@ -823,29 +939,105 @@ export const InsightsScreen: React.FC = () => {
             </View>
 
             <View style={styles.settingRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                 <View style={[styles.iconBadge, { backgroundColor: '#0F766E' }]}>
-                  <Ionicons name="lock-closed" size={16} color="#FFFFFF" />
+                  <SystemLockIcon kind={lockIconKind} size={16} color="#FFFFFF" />
                 </View>
-                <Text style={{ color: palette.text, fontWeight: '600' }}>
-                  {t.insights.appLock}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.text, fontWeight: '600' }}>
+                    {t.insights.appLock}
+                  </Text>
+                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                    {t.insights.appLockSubtitle}
+                  </Text>
+                </View>
               </View>
               <Switch value={settings.appLockEnabled} onValueChange={handleToggleAppLock} />
             </View>
+
+            {settings.appLockEnabled ? (
+              <View
+                style={{
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: palette.border,
+                  paddingTop: 12,
+                  marginTop: 4,
+                  gap: 12,
+                }}
+              >
+                <View>
+                  <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13, marginBottom: 8 }}>
+                    {t.insights.autoLockLabel}
+                  </Text>
+                  {renderGlassPillToggle<AppLockTimeoutSeconds>(
+                    [
+                      { value: 0, label: t.insights.lockImmediately },
+                      { value: 30, label: t.insights.lock30s },
+                      { value: 60, label: t.insights.lock1m },
+                      { value: 300, label: t.insights.lock5m },
+                    ],
+                    settings.appLockTimeoutSeconds,
+                    (val) => void updateSettings({ appLockTimeoutSeconds: val })
+                  )}
+                </View>
+
+                <View>
+                  <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13, marginBottom: 8 }}>
+                    {t.insights.unlockMethod}
+                  </Text>
+                  {renderGlassPillToggle<AppLockMethod>(
+                    [
+                      { value: 'biometric_or_passcode', label: t.insights.biometricAndPasscode },
+                      { value: 'biometric_only', label: t.insights.biometricOnly },
+                    ],
+                    settings.appLockMethod,
+                    (val) => void updateSettings({ appLockMethod: val })
+                  )}
+                </View>
+
+                <View style={[styles.settingRow, { paddingVertical: 4 }]}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13 }}>
+                      {t.insights.privacyScreenTitle}
+                    </Text>
+                    <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                      {t.insights.privacyScreenSubtitle}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.appLockPrivacyOverlay}
+                    onValueChange={(v) => void updateSettings({ appLockPrivacyOverlay: v })}
+                  />
+                </View>
+              </View>
+            ) : null}
           </GlassSurface>
 
           {/* Backup & Restore */}
-          <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
-            BACKUP & RESTORE
-          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
+              {t.insights.backupRestoreHeader}
+            </Text>
+            <Text style={{ color: palette.textMuted, fontSize: 11, marginRight: 4 }}>
+              {t.insights.lastBackup}:{' '}
+              {settings.lastBackupAt
+                ? new Date(settings.lastBackupAt).toLocaleDateString(
+                    resolveLanguageCode(settings.language)
+                  )
+                : t.insights.never}
+            </Text>
+          </View>
           <GlassSurface palette={palette} variant="card" style={[styles.card, { paddingVertical: 4 }]}>
             {[
               {
-                icon: 'lock-closed' as const,
+                icon: 'cloud-upload-outline' as const,
                 bg: '#0F766E',
-                label: t.insights.exportEncrypted,
-                onPress: () => setPassphraseModal({ mode: 'export' }),
+                label: t.insights.createBackup,
+                onPress: () => {
+                  setPassphrase('');
+                  setEncryptExport(false);
+                  setPassphraseModal({ mode: 'export' });
+                },
               },
               {
                 icon: 'refresh' as const,
@@ -854,15 +1046,9 @@ export const InsightsScreen: React.FC = () => {
                 onPress: handlePickRestoreFile,
               },
               {
-                icon: 'code-slash' as const,
-                bg: '#2563EB',
-                label: t.insights.exportJson,
-                onPress: handleExportJson,
-              },
-              {
                 icon: 'trash-outline' as const,
                 bg: '#DC2626',
-                label: 'Reset App & Clear Data',
+                label: t.insights.resetAppData,
                 onPress: handleResetApp,
               },
             ].map((row, idx, arr) => (
@@ -1062,69 +1248,161 @@ export const InsightsScreen: React.FC = () => {
       {/* Passphrase Drawer */}
       <BottomDrawer
         visible={Boolean(passphraseModal)}
-        onClose={() => setPassphraseModal(null)}
+        onClose={() => {
+          setPassphrase('');
+          setPassphraseModal(null);
+        }}
         palette={palette}
         maxHeight="50%"
       >
         <View style={{ padding: SPACING.xl }}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
-              {passphraseModal?.mode === 'export' ? 'Encrypt Backup' : 'Decrypt Backup'}
+              {passphraseModal?.mode === 'export'
+                ? t.insights.createBackup
+                : t.insights.decryptBackupTitle}
             </Text>
-            <TextInput
-              value={passphrase}
-              onChangeText={setPassphrase}
-              secureTextEntry
-              placeholder="Enter passphrase (min 4 chars)"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.input, { color: palette.text, borderColor: palette.border }]}
-            />
+            {passphraseModal?.mode === 'export' ? (
+              <View style={[styles.settingRow, { paddingHorizontal: 0, marginBottom: 8 }]}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13 }}>
+                    {t.insights.encryptOptionalLabel}
+                  </Text>
+                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                    {t.insights.encryptOptionalHint}
+                  </Text>
+                </View>
+                <Switch
+                  value={encryptExport}
+                  onValueChange={(v) => {
+                    setEncryptExport(v);
+                    if (!v) setPassphrase('');
+                  }}
+                />
+              </View>
+            ) : null}
+            {passphraseModal?.mode === 'restore' || encryptExport ? (
+              <TextInput
+                value={passphrase}
+                onChangeText={setPassphrase}
+                secureTextEntry
+                placeholder={t.insights.passphrasePlaceholder}
+                placeholderTextColor={palette.textMuted}
+                style={[styles.input, { color: palette.text, borderColor: palette.border }]}
+              />
+            ) : null}
             <View style={styles.modalBtns}>
-              <Pressable onPress={() => setPassphraseModal(null)} style={{ padding: 10 }}>
-                <Text style={{ color: palette.textMuted }}>Cancel</Text>
+              <Pressable
+                onPress={() => {
+                  setPassphrase('');
+                  setEncryptExport(false);
+                  setPassphraseModal(null);
+                }}
+                style={{ padding: 10 }}
+              >
+                <Text style={{ color: palette.textMuted }}>{t.common.cancel}</Text>
               </Pressable>
               <Pressable
                 onPress={
-                  passphraseModal?.mode === 'export' ? handleExportEncrypted : handleDecryptAndRestore
+                  passphraseModal?.mode === 'export' ? handleExportBackup : handleDecryptAndRestore
                 }
                 style={[styles.pill, { backgroundColor: palette.primary }]}
               >
-                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Continue</Text>
+                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>
+                  {t.insights.continueBtn}
+                </Text>
               </Pressable>
             </View>
         </View>
+      </BottomDrawer>
+
+      {/* Restore Preview & Confirmation Drawer */}
+      <BottomDrawer
+        visible={Boolean(restorePreview)}
+        onClose={() => {
+          if (!isRestoring) setRestorePreview(null);
+        }}
+        palette={palette}
+        maxHeight="70%"
+      >
+        {restorePreview ? (
+          <View style={{ padding: SPACING.xl }}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              {t.insights.restorePreviewTitle}
+            </Text>
+            <Text style={{ color: palette.textMuted, fontSize: 12, marginBottom: 12 }}>
+              {restorePreview.sourceLabel} · v{restorePreview.payload.schemaVersion} ·{' '}
+              {restorePreview.payload.exportedAt
+                ? new Date(restorePreview.payload.exportedAt).toLocaleString(
+                    resolveLanguageCode(settings.language)
+                  )
+                : '—'}
+            </Text>
+            {(() => {
+              const s = summarizeBackupPayload(restorePreview.payload);
+              return (
+                <View
+                  style={{
+                    backgroundColor: palette.surfaceAlt,
+                    borderRadius: 12,
+                    padding: 12,
+                    marginBottom: 14,
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ color: palette.text, fontSize: 13, fontWeight: '600' }}>
+                    {t.insights.accounts}: {s.accounts} · {t.tabs.ledger}: {s.transactions}
+                  </Text>
+                  <Text style={{ color: palette.text, fontSize: 13 }}>
+                    {t.tabs.groups}: {s.groups} · {t.tabs.loans}: {s.loans} · {t.insights.budgets}: {s.budgets}
+                  </Text>
+                </View>
+              );
+            })()}
+            <Text style={{ color: palette.expense, fontSize: 12, marginBottom: 16 }}>
+              {t.insights.restoreWarning}
+            </Text>
+            <View style={{ gap: 10 }}>
+              <Pressable
+                disabled={isRestoring}
+                onPress={() => void executeRestore(true)}
+                style={[
+                  styles.pill,
+                  { backgroundColor: palette.primary, alignItems: 'center', paddingVertical: 12 },
+                ]}
+              >
+                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>
+                  {isRestoring ? t.insights.restoring : t.insights.backupCurrentAndRestore}
+                </Text>
+              </Pressable>
+              <Pressable
+                disabled={isRestoring}
+                onPress={() => void executeRestore(false)}
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: palette.surfaceAlt,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    alignItems: 'center',
+                    paddingVertical: 12,
+                  },
+                ]}
+              >
+                <Text style={{ color: palette.text, fontWeight: '700' }}>{t.insights.restoreNow}</Text>
+              </Pressable>
+              <Pressable
+                disabled={isRestoring}
+                onPress={() => setRestorePreview(null)}
+                style={{ alignItems: 'center', paddingVertical: 8 }}
+              >
+                <Text style={{ color: palette.textMuted, fontWeight: '600' }}>{t.common.cancel}</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </BottomDrawer>
 
       <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
-
-      {/* PIN Setup Drawer */}
-      <BottomDrawer
-        visible={pinModal}
-        onClose={() => setPinModal(false)}
-        palette={palette}
-        maxHeight="50%"
-      >
-        <View style={{ padding: SPACING.xl }}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>Set App Lock PIN</Text>
-            <TextInput
-              value={pinValue}
-              onChangeText={setPinValue}
-              keyboardType="number-pad"
-              secureTextEntry
-              maxLength={6}
-              placeholder="4-digit PIN"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.input, { color: palette.text, borderColor: palette.border }]}
-            />
-            <View style={styles.modalBtns}>
-              <Pressable onPress={() => setPinModal(false)} style={{ padding: 10 }}>
-                <Text style={{ color: palette.textMuted }}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={handleSavePin} style={[styles.pill, { backgroundColor: palette.primary }]}>
-                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>Enable</Text>
-              </Pressable>
-            </View>
-        </View>
-      </BottomDrawer>
 
       <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
 

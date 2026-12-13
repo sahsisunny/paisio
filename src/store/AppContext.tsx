@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   BACKUP_SCHEMA_VERSION,
   PaisioBackupPayload,
+  validateBackupPayload,
 } from '../domain/backup';
 import { computeDedupeFingerprint } from '../domain/dedupe';
 import { advanceRecurrenceDate } from '../domain/insights';
@@ -46,17 +47,24 @@ import {
   getSetting,
   loadAllCollections,
   replaceCollection,
+  restoreCollectionsAtomic,
   setSetting,
   upsertEntity,
 } from '../storage/database';
 import { getOrCreateDedupeSecret, setDedupeSecret } from '../storage/secure';
 import { refreshPaisioAndroidWidgets } from '../widgets/widgetTaskHandler';
 
+export type AppLockTimeoutSeconds = 0 | 30 | 60 | 300;
+export type AppLockMethod = 'biometric_or_passcode' | 'biometric_only';
+
 export interface AppSettingsState {
   language: Language;
   themeMode: 'system' | 'light' | 'dark';
   hideBalances: boolean;
   appLockEnabled: boolean;
+  appLockTimeoutSeconds: AppLockTimeoutSeconds;
+  appLockMethod: AppLockMethod;
+  appLockPrivacyOverlay: boolean;
   groupAnalyticsMode: 'my_share' | 'cash_paid';
   lastBackupAt: string | null;
   onboardingCompleted: boolean;
@@ -217,6 +225,9 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   themeMode: 'system',
   hideBalances: false,
   appLockEnabled: false,
+  appLockTimeoutSeconds: 0,
+  appLockMethod: 'biometric_or_passcode',
+  appLockPrivacyOverlay: true,
   groupAnalyticsMode: 'my_share',
   lastBackupAt: null,
   onboardingCompleted: false,
@@ -935,6 +946,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       exportedAt: new Date().toISOString(),
       dedupeSecret,
       includeAttachments,
+      settings: {
+        language: settings.language,
+        themeMode: settings.themeMode,
+        hideBalances: settings.hideBalances,
+        groupAnalyticsMode: settings.groupAnalyticsMode,
+        displayCurrency: settings.displayCurrency,
+        userName: settings.userName,
+      },
       data: {
         accounts,
         categories,
@@ -948,42 +967,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loanInstallments,
         budgets,
         recurringItems,
+        goals,
+        assets,
+        rules,
       },
     }),
     [
       accounts,
+      assets,
       budgets,
       categories,
       dedupeSecret,
+      goals,
       groupExpenses,
       groupSettlements,
       groups,
       loanInstallments,
       loans,
       recurringItems,
+      rules,
+      settings.displayCurrency,
+      settings.groupAnalyticsMode,
+      settings.hideBalances,
+      settings.language,
+      settings.themeMode,
+      settings.userName,
       transactions,
     ]
   );
 
-  const restoreBackupPayload = useCallback(async (payload: PaisioBackupPayload) => {
+  const restoreBackupPayload = useCallback(async (rawPayload: PaisioBackupPayload) => {
+    const payload = validateBackupPayload(rawPayload);
     const d = payload.data;
-    await Promise.all([
-      setDedupeSecret(payload.dedupeSecret),
-      replaceCollection('accounts', d.accounts ?? []),
-      replaceCollection('categories', d.categories?.length ? d.categories : DEFAULT_CATEGORIES),
-      replaceCollection('transactions', d.transactions ?? []),
-      replaceCollection('groups', d.groups ?? []),
-      replaceCollection('groupExpenses', d.groupExpenses ?? []),
-      replaceCollection('groupSettlements', d.groupSettlements ?? []),
-      replaceCollection('loans', d.loans ?? []),
-      replaceCollection('loanInstallments', d.loanInstallments ?? []),
-      replaceCollection('budgets', d.budgets ?? []),
-      replaceCollection('recurringItems', d.recurringItems ?? []),
-    ]);
+    const nextCategories = d.categories?.length ? d.categories : DEFAULT_CATEGORIES;
 
-    setDedupeSecretState(payload.dedupeSecret);
+    await restoreCollectionsAtomic({
+      accounts: d.accounts ?? [],
+      categories: nextCategories,
+      transactions: d.transactions ?? [],
+      groups: d.groups ?? [],
+      groupExpenses: d.groupExpenses ?? [],
+      groupSettlements: d.groupSettlements ?? [],
+      loans: d.loans ?? [],
+      loanInstallments: d.loanInstallments ?? [],
+      budgets: d.budgets ?? [],
+      recurringItems: d.recurringItems ?? [],
+      ...(Array.isArray(d.goals) ? { goals: d.goals } : {}),
+      ...(Array.isArray(d.assets) ? { assets: d.assets } : {}),
+      ...(Array.isArray(d.rules) ? { rules: d.rules } : {}),
+    });
+
+    if (typeof payload.dedupeSecret === 'string' && payload.dedupeSecret.length > 0) {
+      await setDedupeSecret(payload.dedupeSecret);
+      setDedupeSecretState(payload.dedupeSecret);
+    }
+
     setAccounts(d.accounts ?? []);
-    setCategories(d.categories?.length ? d.categories : DEFAULT_CATEGORIES);
+    setCategories(nextCategories);
     setTransactions(d.transactions ?? []);
     setGroups(d.groups ?? []);
     setGroupExpenses(d.groupExpenses ?? []);
@@ -992,7 +1032,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLoanInstallments(d.loanInstallments ?? []);
     setBudgets(d.budgets ?? []);
     setRecurringItems(d.recurringItems ?? []);
-    await updateSettings({ onboardingCompleted: true });
+    if (Array.isArray(d.goals)) setGoals(d.goals);
+    if (Array.isArray(d.assets)) setAssets(d.assets);
+    if (Array.isArray(d.rules)) setRules(d.rules);
+
+    const restoredSettingsPatch: Partial<AppSettingsState> = {
+      onboardingCompleted: true,
+    };
+    if (payload.settings) {
+      if (payload.settings.language) restoredSettingsPatch.language = payload.settings.language as Language;
+      if (payload.settings.themeMode) restoredSettingsPatch.themeMode = payload.settings.themeMode;
+      if (typeof payload.settings.hideBalances === 'boolean') {
+        restoredSettingsPatch.hideBalances = payload.settings.hideBalances;
+      }
+      if (payload.settings.groupAnalyticsMode) {
+        restoredSettingsPatch.groupAnalyticsMode = payload.settings.groupAnalyticsMode;
+      }
+      if (payload.settings.displayCurrency) {
+        restoredSettingsPatch.displayCurrency = payload.settings.displayCurrency;
+      }
+      if (typeof payload.settings.userName === 'string') {
+        restoredSettingsPatch.userName = payload.settings.userName;
+      }
+    }
+    await updateSettings(restoredSettingsPatch);
   }, [updateSettings]);
 
   const resetAppData = useCallback(async () => {
