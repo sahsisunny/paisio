@@ -45,3 +45,7 @@ graphify-out/
 
 # Play Store release artifacts (local only)
 store-assets/
+*.aab
+*.apk
+google-play-service-account.json
+credentials.json

@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.sunnysahsi.paisio",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#0F766E",
         "foregroundImage": "./assets/android-icon-foreground.png",

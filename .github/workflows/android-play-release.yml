@@ -1,0 +1,62 @@
+name: Android Play Store Release (.aab)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play release track (alpha = Closed Testing)'
+        required: true
+        default: 'alpha'
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+
+jobs:
+  build-and-submit:
+    name: Build Signed AAB & Submit to Google Play
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Run Unit Tests
+        run: |
+          npx tsc --noEmit
+          npm test
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Configure Google Play track (if manual dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.track != '' }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+            cfg.submit = cfg.submit || {};
+            cfg.submit.production = cfg.submit.production || {};
+            cfg.submit.production.android = cfg.submit.production.android || {};
+            cfg.submit.production.android.track = "${{ inputs.track }}";
+            fs.writeFileSync("eas.json", JSON.stringify(cfg, null, 2) + "\n");
+          '
+
+      - name: Build .aab & Auto-Submit to Google Play
+        run: eas build --platform android --profile production --non-interactive --auto-submit
