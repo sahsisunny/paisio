@@ -4,12 +4,18 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppUpdateBanner } from '../components/AppUpdateBanner';
+import { CategoryDonutChart } from '../components/AnalyticsCharts';
 import { FloatingActionPill } from '../components/FloatingActionPill';
 import { GlassSurface } from '../components/GlassSurface';
 import { QuickAddBar } from '../components/QuickAddBar';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
-import { computeNetWorth } from '../domain/insights';
+import {
+  computeCashFlow,
+  computeCategoryBreakdown,
+  computeNetWorth,
+  getPeriodDateRange,
+} from '../domain/insights';
 import { formatMoney } from '../domain/money';
 import { convertMinorCurrency } from '../domain/p2Features';
 import { LoanInstallment, Transaction, TransactionType } from '../domain/types';
@@ -24,6 +30,8 @@ export const HomeScreen: React.FC = () => {
     accounts,
     categories,
     transactions,
+    groups,
+    groupExpenses,
     loans,
     loanInstallments,
     recurringItems,
@@ -50,6 +58,38 @@ export const HomeScreen: React.FC = () => {
   const netWorth = useMemo(
     () => computeNetWorth(accounts, loans, installmentsByLoan),
     [accounts, loans, installmentsByLoan]
+  );
+
+  const { startISO: monthStartISO, endISO: monthEndISO } = useMemo(
+    () => getPeriodDateRange('monthly'),
+    []
+  );
+
+  const monthCashFlow = useMemo(
+    () => computeCashFlow(transactions, monthStartISO, monthEndISO),
+    [transactions, monthStartISO, monthEndISO]
+  );
+
+  const categoryBreakdown = useMemo(
+    () =>
+      computeCategoryBreakdown(
+        transactions,
+        categories,
+        groups,
+        groupExpenses,
+        monthStartISO,
+        monthEndISO,
+        settings.groupAnalyticsMode
+      ),
+    [
+      transactions,
+      categories,
+      groups,
+      groupExpenses,
+      monthStartISO,
+      monthEndISO,
+      settings.groupAnalyticsMode,
+    ]
   );
 
   const today = new Date().toISOString().slice(0, 10);
@@ -166,43 +206,74 @@ export const HomeScreen: React.FC = () => {
       {/* Quick-Add Bar */}
       <QuickAddBar />
 
-      {/* Accounts Strip */}
-      {accounts.filter((a) => !a.isArchived && !a.isDeleted).length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickStrip}
-        >
-          {accounts
-            .filter((a) => !a.isArchived && !a.isDeleted)
-            .map((acc) => (
-              <Pressable
-                key={acc.id}
-                onPress={() => router.push('/(tabs)/insights')}
-                style={[
-                  styles.accountPill,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <Text style={{ fontSize: 13 }}>{acc.emoji}</Text>
-                <View>
-                  <Text style={{ color: palette.textMuted, fontSize: 10, fontWeight: '700' }}>
-                    {acc.name}
-                  </Text>
-                  <Text
-                    style={{
-                      color: acc.balanceMinor < 0 ? palette.expense : palette.text,
-                      fontSize: 12,
-                      fontWeight: '800',
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {mask(acc.balanceMinor)}
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-        </ScrollView>
+      {/* This Month Cash Flow */}
+      <Pressable
+        onPress={() => router.push('/(tabs)/insights')}
+        style={[
+          styles.cashFlowCard,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ]}
+      >
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.cardTitle, { color: palette.text }]}>{t.insights.cashFlow}</Text>
+          <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
+        </View>
+        <View style={styles.cashFlowGrid}>
+          <View style={styles.cashFlowCol}>
+            <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '600' }}>
+              {t.insights.income}
+            </Text>
+            <Text
+              style={[styles.cashFlowVal, { color: palette.income, fontVariant: ['tabular-nums'] }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {mask(monthCashFlow.incomeMinor)}
+            </Text>
+          </View>
+          <View style={[styles.cashFlowDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.cashFlowCol}>
+            <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '600' }}>
+              {t.insights.spending}
+            </Text>
+            <Text
+              style={[styles.cashFlowVal, { color: palette.expense, fontVariant: ['tabular-nums'] }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {mask(monthCashFlow.spendingMinor)}
+            </Text>
+          </View>
+          <View style={[styles.cashFlowDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.cashFlowCol}>
+            <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '600' }}>
+              {t.insights.savings}
+            </Text>
+            <Text
+              style={[
+                styles.cashFlowVal,
+                {
+                  color: monthCashFlow.netSavingsMinor >= 0 ? palette.primary : palette.expense,
+                  fontVariant: ['tabular-nums'],
+                },
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {mask(monthCashFlow.netSavingsMinor)}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+
+      {/* Spending Breakdown */}
+      {categoryBreakdown.length > 0 ? (
+        <CategoryDonutChart
+          items={categoryBreakdown}
+          displayCurrency={displayCurr}
+          palette={palette}
+          onSelectCategory={() => router.push('/(tabs)/ledger')}
+        />
       ) : null}
 
       {/* Due Soon: EMIs & Recurring */}
@@ -283,6 +354,11 @@ export const HomeScreen: React.FC = () => {
         <Text style={[styles.sectionTitle, { color: palette.text, marginTop: 12 }]}>
           {t.home.recentTransactions}
         </Text>
+        <Pressable onPress={() => router.push('/(tabs)/ledger')} hitSlop={8}>
+          <Text style={[styles.actionLink, { color: palette.primary }]}>
+            {t.tabs.ledger} →
+          </Text>
+        </Pressable>
       </View>
 
       {recentTxs.map((tx) => (
@@ -421,19 +497,30 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm, marginTop: SPACING.md },
-  quickStrip: {
-    gap: 8,
-    paddingBottom: SPACING.sm,
-    marginBottom: 4,
+  cashFlowCard: {
+    borderRadius: CONTROLS.cardRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    ...CARD_SHADOW,
   },
-  accountPill: {
+  cashFlowGrid: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    marginTop: SPACING.xs,
+  },
+  cashFlowCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  cashFlowVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 3,
+  },
+  cashFlowDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
   },
 });
 
