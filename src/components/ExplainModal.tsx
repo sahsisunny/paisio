@@ -38,9 +38,6 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
               {formatMoney(totalMinor)}
             </Text>
           </View>
-          <Pressable onPress={onClose} style={styles.closeBtn}>
-            <Text style={[styles.closeText, { color: palette.primary }]}>Done</Text>
-          </Pressable>
         </View>
 
         <View style={[styles.ruleBox, { backgroundColor: palette.primarySoft }]}>

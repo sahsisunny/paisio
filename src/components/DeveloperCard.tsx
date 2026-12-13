@@ -2,7 +2,6 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CARD_SHADOW, RADII, SPACING, ThemePalette } from '../theme/tokens';
-import { GlassSurface } from './GlassSurface';
 
 const LINKS = [
   { label: 'Website', icon: 'globe-outline' as const, url: 'https://sunnysahsi.com' },
@@ -21,7 +20,12 @@ const LINKS = [
 
 export const DeveloperCard: React.FC<{ palette: ThemePalette }> = ({ palette }) => {
   return (
-    <GlassSurface palette={palette} variant="card" style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
       {/* Compact Header */}
       <View style={styles.headerRow}>
         <View style={[styles.avatar, { backgroundColor: palette.primarySoft }]}>
@@ -61,7 +65,7 @@ export const DeveloperCard: React.FC<{ palette: ThemePalette }> = ({ palette }) 
           </Pressable>
         ))}
       </View>
-    </GlassSurface>
+    </View>
   );
 };
 

@@ -123,12 +123,6 @@ export const LegalDocModal: React.FC<LegalDocModalProps> = ({ docId, onClose, pa
               <Text style={[styles.title, { color: palette.text }]}>{doc.title}</Text>
               <Text style={[styles.subtitle, { color: palette.textMuted }]}>{doc.subtitle}</Text>
             </View>
-            <Pressable
-              onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: palette.surfaceAlt }]}
-            >
-              <Ionicons name="close" size={18} color={palette.text} />
-            </Pressable>
           </View>
 
           <ScrollView contentContainerStyle={styles.scrollBody}>

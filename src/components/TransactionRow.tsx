@@ -7,7 +7,6 @@ import { Category, CurrencyCode, Transaction } from '../domain/types';
 import { getCategoryIcon } from '../theme/icons';
 import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, ThemePalette } from '../theme/tokens';
 import { formatDisplayTime } from './DateTimeField';
-import { GlassSurface } from './GlassSurface';
 
 interface TransactionRowProps {
   tx: Transaction;
@@ -46,7 +45,12 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
     : formatMoney(convertedMinor, targetCurr, { showSign: isPositive });
 
   return (
-    <GlassSurface palette={palette} variant="card" interactive style={styles.rowOuter}>
+    <View
+      style={[
+        styles.rowOuter,
+        { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
@@ -87,7 +91,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
         </Text>
       </View>
       </Pressable>
-    </GlassSurface>
+    </View>
   );
 };
 

@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   DimensionValue,
+  Easing,
   Keyboard,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,7 +13,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD_SHADOW, SPACING, ThemePalette } from '../theme/tokens';
-import { GlassSurface } from './GlassSurface';
 
 interface BottomDrawerProps {
   visible: boolean;
@@ -23,7 +24,8 @@ interface BottomDrawerProps {
 
 /**
  * Unified bottom-sheet drawer used across the entire app.
- * Includes dimmed backdrop, tap-outside-to-close, drag handle, exact iOS keyboard avoidance, and safe-area bottom padding.
+ * Includes dimmed backdrop, tap-outside-to-close, swipe-down-to-dismiss, drag handle,
+ * exact iOS keyboard avoidance, and safe-area bottom padding.
  */
 export const BottomDrawer: React.FC<BottomDrawerProps> = ({
   visible,
@@ -34,7 +36,67 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const keyboardPad = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const sheetHeightRef = useRef(600);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      dragY.setValue(0);
+    }
+  }, [visible, dragY]);
+
+  const dismissGracefully = () => {
+    Animated.timing(dragY, {
+      toValue: sheetHeightRef.current + 40,
+      duration: 210,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      onCloseRef.current();
+    });
+  };
+
+  const snapBack = () => {
+    Animated.spring(dragY, {
+      toValue: 0,
+      useNativeDriver: true,
+      stiffness: 320,
+      damping: 28,
+      mass: 0.85,
+    }).start();
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) {
+          dragY.setValue(g.dy);
+        }
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 75 || g.vy > 0.65) {
+          dismissGracefully();
+        } else {
+          snapBack();
+        }
+      },
+      onPanResponderTerminate: () => {
+        snapBack();
+      },
+    })
+  ).current;
+
+  const backdropOpacity = dragY.interpolate({
+    inputRange: [0, 360],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
 
   useEffect(() => {
     if (!visible) {
@@ -72,20 +134,27 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Animated.View
         style={[
-          styles.backdrop,
+          styles.backdropWrap,
           Platform.OS === 'ios' ? { paddingBottom: keyboardPad } : null,
         ]}
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.backdropDim, { opacity: backdropOpacity }]}
+        />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <GlassSurface
-          palette={palette}
-          variant="hero"
+        <Animated.View
+          {...panResponder.panHandlers}
+          onLayout={(e) => {
+            sheetHeightRef.current = e.nativeEvent.layout.height;
+          }}
           style={[
             styles.sheet,
             {
               maxHeight,
-              backgroundColor: Platform.OS === 'ios' ? undefined : palette.bg,
+              backgroundColor: palette.bg,
               borderColor: palette.border,
+              transform: [{ translateY: dragY }],
               paddingBottom: keyboardVisible
                 ? SPACING.sm
                 : Math.max(insets.bottom, SPACING.lg),
@@ -96,17 +165,19 @@ export const BottomDrawer: React.FC<BottomDrawerProps> = ({
             <View style={[styles.handle, { backgroundColor: palette.border }]} />
           </View>
           {children}
-        </GlassSurface>
+        </Animated.View>
       </Animated.View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
+  backdropWrap: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
+  },
+  backdropDim: {
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   sheet: {
     width: '100%',
@@ -120,8 +191,8 @@ const styles = StyleSheet.create({
   },
   handleWrap: {
     alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 4,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   handle: {
     width: 40,

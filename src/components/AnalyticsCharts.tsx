@@ -6,7 +6,6 @@ import { formatMoney } from '../domain/money';
 import { convertMinorCurrency } from '../domain/p2Features';
 import { CurrencyCode } from '../domain/types';
 import { CARD_SHADOW, RADII, SPACING, TYPOGRAPHY, ThemePalette } from '../theme/tokens';
-import { GlassSurface } from './GlassSurface';
 
 export const IncomeExpenseBarChart: React.FC<{
   buckets: TrendBucket[];
@@ -35,7 +34,12 @@ export const IncomeExpenseBarChart: React.FC<{
   const selected = selectedIdx !== null ? buckets[selectedIdx] : null;
 
   return (
-    <GlassSurface palette={palette} variant="card" style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
       <View style={styles.headerRow}>
         <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
         <View style={styles.legendRow}>
@@ -119,7 +123,7 @@ export const IncomeExpenseBarChart: React.FC<{
           })}
         </Svg>
       </View>
-    </GlassSurface>
+    </View>
   );
 };
 
@@ -143,7 +147,12 @@ export const CategoryDonutChart: React.FC<{
   let cumulativeFraction = 0;
 
   return (
-    <GlassSurface palette={palette} variant="card" style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
       <Text style={[styles.title, { color: palette.text, marginBottom: SPACING.md }]}>
         Spending Breakdown
       </Text>
@@ -219,7 +228,7 @@ export const CategoryDonutChart: React.FC<{
           </View>
         </View>
       )}
-    </GlassSurface>
+    </View>
   );
 };
 

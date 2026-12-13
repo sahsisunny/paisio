@@ -53,6 +53,7 @@ import {
 } from '../storage/database';
 import { getOrCreateDedupeSecret, setDedupeSecret } from '../storage/secure';
 import { refreshPaisioAndroidWidgets } from '../widgets/widgetTaskHandler';
+import { syncDailyExpenseReminder } from '../utils/reminders';
 
 export type AppLockTimeoutSeconds = 0 | 30 | 60 | 300;
 export type AppLockMethod = 'biometric_or_passcode' | 'biometric_only';
@@ -66,6 +67,9 @@ export interface AppSettingsState {
   appLockMethod: AppLockMethod;
   appLockPrivacyOverlay: boolean;
   groupAnalyticsMode: 'my_share' | 'cash_paid';
+  groupsEnabled: boolean;
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string;
   lastBackupAt: string | null;
   onboardingCompleted: boolean;
   displayCurrency: CurrencyCode;
@@ -229,6 +233,9 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   appLockMethod: 'biometric_or_passcode',
   appLockPrivacyOverlay: true,
   groupAnalyticsMode: 'my_share',
+  groupsEnabled: false,
+  dailyReminderEnabled: false,
+  dailyReminderTime: '21:00',
   lastBackupAt: null,
   onboardingCompleted: false,
   displayCurrency: 'INR',
@@ -270,6 +277,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           settingsRef.current = merged;
           setSettings(merged);
           void i18n.changeLanguage(resolveLanguageCode(merged.language));
+          void syncDailyExpenseReminder(
+            merged.dailyReminderEnabled,
+            merged.dailyReminderTime,
+            merged.language
+          );
         }
         setAccounts(dbData.accounts);
         setCategories(dbData.categories.length > 0 ? dbData.categories : DEFAULT_CATEGORIES);
@@ -314,6 +326,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSettings(next);
     if (patch.language) {
       void i18n.changeLanguage(resolveLanguageCode(patch.language));
+    }
+    if (
+      patch.dailyReminderEnabled !== undefined ||
+      patch.dailyReminderTime !== undefined ||
+      patch.language !== undefined
+    ) {
+      void syncDailyExpenseReminder(
+        next.dailyReminderEnabled,
+        next.dailyReminderTime,
+        next.language
+      );
     }
     await setSetting('app_settings', JSON.stringify(next));
   }, []);

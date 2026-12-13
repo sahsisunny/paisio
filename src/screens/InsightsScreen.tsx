@@ -22,9 +22,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryDonutChart, IncomeExpenseBarChart } from '../components/AnalyticsCharts';
 import { BottomDrawer } from '../components/BottomDrawer';
+import { DateTimeField, formatDisplayTime } from '../components/DateTimeField';
 import { DeveloperCard } from '../components/DeveloperCard';
 import { ExplainModal } from '../components/ExplainModal';
 import { GlassSurface } from '../components/GlassSurface';
+import { syncDailyExpenseReminder } from '../utils/reminders';
 import { LegalDocId, LegalDocModal } from '../components/LegalDocModal';
 import { AnalyticsExtras, SettingsExtras } from '../components/P1P3InsightsBlocks';
 import { SystemLockIcon, SystemLockIconKind, resolveLockIconKind } from '../components/SystemLockIcon';
@@ -94,6 +96,7 @@ export const InsightsScreen: React.FC = () => {
   const thumbAnim = useRef(new Animated.Value(0)).current;
   const contentFade = useRef(new Animated.Value(1)).current;
   const contentSlide = useRef(new Animated.Value(0)).current;
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const switchSection = (nextTab: 'analytics' | 'settings') => {
     if (nextTab === sectionTab) return;
@@ -101,6 +104,7 @@ export const InsightsScreen: React.FC = () => {
     const slideStart = nextTab === 'settings' ? 18 : -18;
 
     setSectionTab(nextTab);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     Animated.spring(thumbAnim, {
       toValue: toIndex,
       useNativeDriver: true,
@@ -552,63 +556,73 @@ export const InsightsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
-    >
-      {/* Animated Segmented Switcher: Analytics | Settings */}
-      <GlassSurface palette={palette} variant="pill" style={styles.segmentWrap}>
-        <View
-          style={styles.segmentTrack}
-          onLayout={(e) => setSegmentWidth(e.nativeEvent.layout.width)}
-        >
-          {segmentWidth > 0 ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.segmentThumb,
-                {
-                  width: (segmentWidth - 4) / 2,
-                  backgroundColor: palette.primary,
-                  transform: [
-                    {
-                      translateX: thumbAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, (segmentWidth - 4) / 2 + 4],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          ) : null}
-          {(['analytics', 'settings'] as const).map((tab) => {
-            const active = sectionTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                onPress={() => switchSection(tab)}
-                style={styles.segmentBtn}
-              >
-                <Ionicons
-                  name={tab === 'analytics' ? 'stats-chart' : 'settings'}
-                  size={15}
-                  color={active ? palette.primaryText : palette.textMuted}
-                />
-                <Text
-                  style={{
-                    color: active ? palette.primaryText : palette.textMuted,
-                    fontWeight: '700',
-                    fontSize: 13,
-                  }}
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      {/* Sticky Top Segmented Switcher: Analytics | Settings */}
+      <View
+        style={[
+          styles.stickySegmentBar,
+          { backgroundColor: palette.bg, borderBottomColor: palette.border },
+        ]}
+      >
+        <GlassSurface palette={palette} variant="pill" style={styles.segmentWrap}>
+          <View
+            style={styles.segmentTrack}
+            onLayout={(e) => setSegmentWidth(e.nativeEvent.layout.width)}
+          >
+            {segmentWidth > 0 ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.segmentThumb,
+                  {
+                    width: (segmentWidth - 4) / 2,
+                    backgroundColor: palette.primary,
+                    transform: [
+                      {
+                        translateX: thumbAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, (segmentWidth - 4) / 2 + 4],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            ) : null}
+            {(['analytics', 'settings'] as const).map((tab) => {
+              const active = sectionTab === tab;
+              return (
+                <Pressable
+                  key={tab}
+                  onPress={() => switchSection(tab)}
+                  style={styles.segmentBtn}
                 >
-                  {tab === 'analytics' ? t.insights.analyticsTab : t.insights.settingsTab}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </GlassSurface>
+                  <Ionicons
+                    name={tab === 'analytics' ? 'stats-chart' : 'settings'}
+                    size={15}
+                    color={active ? palette.primaryText : palette.textMuted}
+                  />
+                  <Text
+                    style={{
+                      color: active ? palette.primaryText : palette.textMuted,
+                      fontWeight: '700',
+                      fontSize: 13,
+                    }}
+                  >
+                    {tab === 'analytics' ? t.insights.analyticsTab : t.insights.settingsTab}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </GlassSurface>
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 92 }]}
+      >
 
       <Animated.View
         style={{
@@ -937,6 +951,122 @@ export const InsightsScreen: React.FC = () => {
                 onValueChange={(v) => updateSettings({ hideBalances: v })}
               />
             </View>
+
+            <View
+              style={[
+                styles.settingRow,
+                { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <View style={[styles.iconBadge, { backgroundColor: '#0284C7' }]}>
+                  <Ionicons name="people" size={16} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.text, fontWeight: '600' }}>
+                    {t.tabs.groups} & Split Expenses
+                  </Text>
+                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                    Show Groups tab to split bills & track shared balances
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={settings.groupsEnabled}
+                onValueChange={(v) => updateSettings({ groupsEnabled: v })}
+              />
+            </View>
+
+            <View
+              style={[
+                styles.settingRow,
+                { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <View style={[styles.iconBadge, { backgroundColor: '#D97706' }]}>
+                  <Ionicons name="notifications-outline" size={16} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: palette.text, fontWeight: '600' }}>
+                    Daily Expense Reminder
+                  </Text>
+                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                    {settings.dailyReminderEnabled
+                      ? `Reminds daily at ${formatDisplayTime(settings.dailyReminderTime)}`
+                      : 'End-of-day reminder to log your expenses'}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={settings.dailyReminderEnabled}
+                onValueChange={async (v) => {
+                  const ok = await syncDailyExpenseReminder(
+                    v,
+                    settings.dailyReminderTime,
+                    settings.language
+                  );
+                  if (v && !ok) {
+                    Alert.alert(
+                      'Notifications Disabled',
+                      'Please enable notification permissions in device settings to receive daily reminders.'
+                    );
+                    return;
+                  }
+                  await updateSettings({ dailyReminderEnabled: v });
+                }}
+              />
+            </View>
+
+            {settings.dailyReminderEnabled ? (
+              <View
+                style={{
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: palette.border,
+                  paddingVertical: 10,
+                  gap: 8,
+                }}
+              >
+                <DateTimeField
+                  mode="time"
+                  value={settings.dailyReminderTime}
+                  onChange={(nextTime) => {
+                    void updateSettings({ dailyReminderTime: nextTime });
+                  }}
+                  palette={palette}
+                  label="Reminder Time"
+                />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {['20:00', '21:00', '22:00'].map((preset) => {
+                    const active = settings.dailyReminderTime === preset;
+                    return (
+                      <Pressable
+                        key={preset}
+                        onPress={() => void updateSettings({ dailyReminderTime: preset })}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: RADII.pill,
+                          borderWidth: 1,
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceAlt,
+                          borderColor: active ? palette.primary : palette.border,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: active ? palette.primary : palette.textMuted,
+                            fontSize: 12,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {formatDisplayTime(preset)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.settingRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -1581,17 +1711,23 @@ export const InsightsScreen: React.FC = () => {
       </BottomDrawer>
 
       <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} palette={palette} />
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xxxl },
+  stickySegmentBar: {
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   segmentWrap: {
     padding: 4,
     borderRadius: RADII.pill,
-    marginBottom: SPACING.lg,
   },
   segmentTrack: {
     flexDirection: 'row',

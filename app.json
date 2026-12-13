@@ -68,7 +68,7 @@
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
-              "description": "Live Net Worth, Monthly Spend, Income & Groups balance with + Add shortcut.",
+              "description": "Live Net Worth, Monthly Spend, Income & Savings/Groups with + Add shortcut.",
               "updatePeriodMillis": 1800000
             },
             {
@@ -78,12 +78,72 @@
               "minHeight": "40dp",
               "targetCellWidth": 4,
               "targetCellHeight": 1,
-              "description": "1-tap shortcuts to Expense, Groups, Loans & Insights."
+              "description": "1-tap shortcuts to Expense, Income/Groups, Loans & Insights."
+            },
+            {
+              "name": "PaisioTodayPulse",
+              "label": "Paisio Today's Spend & Budget",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "description": "Today's Spend, Monthly Spend & Remaining Budget at a glance.",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "PaisioLoansDue",
+              "label": "Paisio Upcoming Loan EMIs",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "description": "Next EMI due date, amount & active monthly EMI summary.",
+              "updatePeriodMillis": 1800000
             }
           ]
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": false,
+          "widgets": [
+            {
+              "name": "PaisioSummary",
+              "displayName": "Paisio Net Worth & Summary",
+              "description": "Live Net Worth, Monthly Spend, Income & Savings/Groups.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              }
+            },
+            {
+              "name": "PaisioQuickActions",
+              "displayName": "Paisio Quick Actions",
+              "description": "Quick shortcuts to Expense, Income/Groups & Loans.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              }
+            },
+            {
+              "name": "PaisioTodayPulse",
+              "displayName": "Paisio Today's Spend & Budget",
+              "description": "Today's Spend, Monthly Spend & Remaining Budget.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              }
+            },
+            {
+              "name": "PaisioLoansDue",
+              "displayName": "Paisio Upcoming Loan EMIs",
+              "description": "Next EMI due date, amount & active loans count.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              }
+            }
+          ]
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
 import { FloatingActionPill } from '../components/FloatingActionPill';
+import { GlassCluster, GlassSurface } from '../components/GlassSurface';
 import { TransactionFormModal } from '../components/TransactionFormModal';
 import { TransactionRow } from '../components/TransactionRow';
 import { filterTransactions } from '../domain/ledger';
@@ -22,6 +24,7 @@ import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { getAccountIcon, getCategoryIcon } from '../theme/icons';
 import { CONTROLS, RADII, SPACING, TYPOGRAPHY, useThemePalette } from '../theme/tokens';
+import { animateLayout } from '../utils/motion';
 
 type TypeFilter = 'all' | 'expense' | 'income' | 'transfer' | 'refund';
 type PeriodFilter = 'all' | 'today' | '7d' | 'month' | 'future';
@@ -61,6 +64,7 @@ export const LedgerScreen: React.FC = () => {
   }, [typeFilter, periodFilter, accountFilter, categoryFilter]);
 
   const resetFilters = () => {
+    animateLayout();
     setTypeFilter('all');
     setPeriodFilter('all');
     setAccountFilter('all');
@@ -112,81 +116,152 @@ export const LedgerScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <View style={styles.topBar}>
-        <View
-          style={[
-            styles.searchWrap,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}
-        >
-          <Ionicons name="search" size={16} color={palette.textMuted} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t.ledger.searchPlaceholder}
-            placeholderTextColor={palette.textMuted}
-            style={[styles.searchInput, { color: palette.text }]}
-          />
-          {query.length > 0 ? (
-            <Pressable onPress={() => setQuery('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color={palette.textMuted} />
-            </Pressable>
-          ) : null}
-        </View>
+        {Platform.OS === 'ios' ? (
+          <GlassSurface palette={palette} variant="pill" style={styles.searchWrap}>
+            <Ionicons name="search" size={16} color={palette.textMuted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t.ledger.searchPlaceholder}
+              placeholderTextColor={palette.textMuted}
+              style={[styles.searchInput, { color: palette.text }]}
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={16} color={palette.textMuted} />
+              </Pressable>
+            ) : null}
+          </GlassSurface>
+        ) : (
+          <View
+            style={[
+              styles.searchWrap,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}
+          >
+            <Ionicons name="search" size={16} color={palette.textMuted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t.ledger.searchPlaceholder}
+              placeholderTextColor={palette.textMuted}
+              style={[styles.searchInput, { color: palette.text }]}
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={16} color={palette.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+        )}
       </View>
 
-      <View style={styles.filterTriggerRow}>
-        <Pressable
-          onPress={() => setFilterDrawerOpen(true)}
-          style={[
-            styles.showFilterBtn,
-            {
-              backgroundColor: activeFilterCount > 0 ? palette.primarySoft : palette.surface,
-              borderColor: activeFilterCount > 0 ? palette.primary : palette.border,
-            },
-          ]}
-        >
-          <Ionicons
-            name="options-outline"
-            size={16}
-            color={activeFilterCount > 0 ? palette.primary : palette.text}
-          />
-          <Text
-            style={{
-              color: activeFilterCount > 0 ? palette.primary : palette.text,
-              fontWeight: '700',
-              fontSize: 13,
-            }}
+      <GlassCluster spacing={8} style={styles.filterTriggerRow}>
+        {Platform.OS === 'ios' ? (
+          <GlassSurface
+            palette={palette}
+            variant="pill"
+            interactive
+            tintColor={activeFilterCount > 0 ? palette.primarySoft : undefined}
+            style={styles.showFilterGlass}
           >
-            {t.common.showFilters}
-          </Text>
-          {activeFilterCount > 0 ? (
-            <View style={[styles.filterBadge, { backgroundColor: palette.primary }]}>
-              <Text style={{ color: palette.primaryText, fontSize: 11, fontWeight: '800' }}>
-                {activeFilterCount}
+            <Pressable
+              onPress={() => setFilterDrawerOpen(true)}
+              style={styles.showFilterTouch}
+            >
+              <Ionicons
+                name="options-outline"
+                size={16}
+                color={activeFilterCount > 0 ? palette.primary : palette.text}
+              />
+              <Text
+                style={{
+                  color: activeFilterCount > 0 ? palette.primary : palette.text,
+                  fontWeight: '700',
+                  fontSize: 13,
+                }}
+              >
+                {t.common.showFilters}
               </Text>
-            </View>
-          ) : null}
-        </Pressable>
+              {activeFilterCount > 0 ? (
+                <View style={[styles.filterBadge, { backgroundColor: palette.primary }]}>
+                  <Text style={{ color: palette.primaryText, fontSize: 11, fontWeight: '800' }}>
+                    {activeFilterCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          </GlassSurface>
+        ) : (
+          <Pressable
+            onPress={() => setFilterDrawerOpen(true)}
+            style={[
+              styles.showFilterBtn,
+              {
+                backgroundColor: activeFilterCount > 0 ? palette.primarySoft : palette.surface,
+                borderColor: activeFilterCount > 0 ? palette.primary : palette.border,
+              },
+            ]}
+          >
+            <Ionicons
+              name="options-outline"
+              size={16}
+              color={activeFilterCount > 0 ? palette.primary : palette.text}
+            />
+            <Text
+              style={{
+                color: activeFilterCount > 0 ? palette.primary : palette.text,
+                fontWeight: '700',
+                fontSize: 13,
+              }}
+            >
+              {t.common.showFilters}
+            </Text>
+            {activeFilterCount > 0 ? (
+              <View style={[styles.filterBadge, { backgroundColor: palette.primary }]}>
+                <Text style={{ color: palette.primaryText, fontSize: 11, fontWeight: '800' }}>
+                  {activeFilterCount}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        )}
 
         <View style={styles.filterMetaRight}>
           <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '600' }}>
             {filtered.length} {filtered.length === 1 ? t.common.entry : t.common.entries}
           </Text>
           {activeFilterCount > 0 || query.trim().length > 0 ? (
-            <Pressable
-              onPress={() => {
-                resetFilters();
-                setQuery('');
-              }}
-              style={[styles.clearBtn, { borderColor: palette.border, backgroundColor: palette.surface }]}
-            >
-              <Text style={{ color: palette.expense, fontSize: 12, fontWeight: '700' }}>
-                {t.common.clear}
-              </Text>
-            </Pressable>
+            Platform.OS === 'ios' ? (
+              <GlassSurface palette={palette} variant="pill" interactive style={styles.clearGlass}>
+                <Pressable
+                  onPress={() => {
+                    resetFilters();
+                    setQuery('');
+                  }}
+                  style={styles.clearTouch}
+                >
+                  <Text style={{ color: palette.expense, fontSize: 12, fontWeight: '700' }}>
+                    {t.common.clear}
+                  </Text>
+                </Pressable>
+              </GlassSurface>
+            ) : (
+              <Pressable
+                onPress={() => {
+                  resetFilters();
+                  setQuery('');
+                }}
+                style={[styles.clearBtn, { borderColor: palette.border, backgroundColor: palette.surface }]}
+              >
+                <Text style={{ color: palette.expense, fontSize: 12, fontWeight: '700' }}>
+                  {t.common.clear}
+                </Text>
+              </Pressable>
+            )
           ) : null}
         </View>
-      </View>
+      </GlassCluster>
 
       <FlatList
         data={filtered}
@@ -220,18 +295,13 @@ export const LedgerScreen: React.FC = () => {
       >
         <View style={styles.drawerHeader}>
           <Text style={[styles.drawerTitle, { color: palette.text }]}>{t.ledger.filterTitle}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            {activeFilterCount > 0 ? (
-              <Pressable onPress={resetFilters}>
-                <Text style={{ color: palette.expense, fontWeight: '700', fontSize: 13 }}>
-                  {t.common.reset}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable onPress={() => setFilterDrawerOpen(false)} hitSlop={8}>
-              <Ionicons name="close" size={22} color={palette.textMuted} />
+          {activeFilterCount > 0 ? (
+            <Pressable onPress={resetFilters}>
+              <Text style={{ color: palette.expense, fontWeight: '700', fontSize: 13 }}>
+                {t.common.reset}
+              </Text>
             </Pressable>
-          </View>
+          ) : null}
         </View>
 
         <ScrollView
@@ -504,6 +574,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: RADII.pill,
     borderWidth: 1,
+  },
+  showFilterGlass: {
+    height: 36,
+    borderRadius: RADII.pill,
+    justifyContent: 'center',
+  },
+  showFilterTouch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    height: 36,
+  },
+  clearGlass: {
+    height: 30,
+    borderRadius: RADII.pill,
+    justifyContent: 'center',
+  },
+  clearTouch: {
+    paddingHorizontal: 10,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterBadge: {
     minWidth: 18,

@@ -63,15 +63,8 @@ export function AnimatedSegmentedControl<T extends string>({
   const thumbBg = activeColor ?? palette.primary;
   const thumbFg = activeTextColor ?? palette.primaryText;
 
-  return (
-    <View
-      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-      style={[
-        styles.track,
-        { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
-        style,
-      ]}
-    >
+  const trackInner = (
+    <>
       {segWidth > 0 ? (
         <Animated.View
           pointerEvents="none"
@@ -116,6 +109,19 @@ export function AnimatedSegmentedControl<T extends string>({
           </Pressable>
         );
       })}
+    </>
+  );
+
+  return (
+    <View
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      style={[
+        styles.track,
+        { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+        style,
+      ]}
+    >
+      {trackInner}
     </View>
   );
 }

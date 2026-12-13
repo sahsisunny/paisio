@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +16,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { BottomDrawer } from '../components/BottomDrawer';
-import { GlassSurface } from '../components/GlassSurface';
+import { GlassCluster, GlassSurface } from '../components/GlassSurface';
+import { animateLayout } from '../utils/motion';
 import { FloatingActionPill } from '../components/FloatingActionPill';
 import { GroupExpenseComposer } from '../components/GroupExpenseComposer';
 import { generateId } from '../domain/ledger';
@@ -227,6 +229,7 @@ export const GroupsScreen: React.FC = () => {
       memberNames: names,
     });
     setSelectedGroupId(created.id);
+    animateLayout();
     setViewMode('detail');
     setGroupName('');
     setFriendsText('');
@@ -345,6 +348,7 @@ export const GroupsScreen: React.FC = () => {
         <Pressable
           onPress={() => {
             setSelectedGroupId(gs.group.id);
+            animateLayout();
             setViewMode('detail');
           }}
         >
@@ -427,31 +431,54 @@ export const GroupsScreen: React.FC = () => {
       {viewMode === 'list' ? (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 140 }]}>
           {/* Top Search & Create Group Bar */}
-          <View style={styles.topActionsRow}>
-            <View
-              style={[
-                styles.searchWrap,
-                { backgroundColor: palette.surface, borderColor: palette.border },
-              ]}
-            >
-              <Ionicons name="search" size={16} color={palette.textMuted} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search groups..."
-                placeholderTextColor={palette.textMuted}
-                style={[styles.searchInput, { color: palette.text }]}
-              />
-            </View>
-            <Pressable
-              onPress={() => setNewGroupModal(true)}
-              style={[styles.createPill, { backgroundColor: palette.surface, borderColor: palette.border }]}
-            >
-              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
-                + Create group
-              </Text>
-            </Pressable>
-          </View>
+          <GlassCluster spacing={8} style={styles.topActionsRow}>
+            {Platform.OS === 'ios' ? (
+              <GlassSurface palette={palette} variant="pill" style={styles.searchWrap}>
+                <Ionicons name="search" size={16} color={palette.textMuted} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search groups..."
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.searchInput, { color: palette.text }]}
+                />
+              </GlassSurface>
+            ) : (
+              <View
+                style={[
+                  styles.searchWrap,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                <Ionicons name="search" size={16} color={palette.textMuted} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search groups..."
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.searchInput, { color: palette.text }]}
+                />
+              </View>
+            )}
+            {Platform.OS === 'ios' ? (
+              <GlassSurface palette={palette} variant="pill" interactive style={styles.createPillGlass}>
+                <Pressable onPress={() => setNewGroupModal(true)} style={styles.createPillTouch}>
+                  <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
+                    + Create group
+                  </Text>
+                </Pressable>
+              </GlassSurface>
+            ) : (
+              <Pressable
+                onPress={() => setNewGroupModal(true)}
+                style={[styles.createPill, { backgroundColor: palette.surface, borderColor: palette.border }]}
+              >
+                <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>
+                  + Create group
+                </Text>
+              </Pressable>
+            )}
+          </GlassCluster>
 
           {/* Overall Balance Summary + Filter */}
           <View style={styles.overallRow}>
@@ -575,7 +602,10 @@ export const GroupsScreen: React.FC = () => {
           {/* Detail Top Bar */}
           <View style={styles.detailHeader}>
             <Pressable
-              onPress={() => setViewMode('list')}
+              onPress={() => {
+                animateLayout();
+                setViewMode('list');
+              }}
               style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
             >
               <Ionicons name="chevron-back" size={20} color={palette.text} />
@@ -1244,6 +1274,7 @@ export const GroupsScreen: React.FC = () => {
                     onPress: async () => {
                       setAddMemberModal(false);
                       await deleteGroup(activeGroup.id);
+                      animateLayout();
                       setViewMode('list');
                     },
                   },
@@ -1473,6 +1504,13 @@ const styles = StyleSheet.create({
   createPill: {
     borderWidth: 1,
     borderRadius: RADII.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  createPillGlass: {
+    borderRadius: RADII.pill,
+  },
+  createPillTouch: {
     paddingHorizontal: 14,
     paddingVertical: 10,
   },

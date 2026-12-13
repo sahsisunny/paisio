@@ -247,14 +247,9 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
 
   return (
     <BottomDrawer visible={visible} onClose={onClose} palette={palette} maxHeight="92%">
-      {/* Top Bar: X | Title | Check */}
+      {/* Top Bar: Title | Check */}
       <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
-        <Pressable
-          onPress={onClose}
-          style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
-        >
-          <Ionicons name="close" size={20} color={palette.text} />
-        </Pressable>
+        <View style={styles.circleBtn} />
         <Text style={[styles.topTitle, { color: palette.text }]}>
           {editingExpense ? 'Edit expense' : 'Add expense'}
         </Text>
@@ -272,14 +267,19 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
               <Text style={{ color: palette.textMuted, fontSize: 13 }}>With </Text>
               <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>you</Text>
               <Text style={{ color: palette.textMuted, fontSize: 13 }}> and: </Text>
-              <GlassSurface palette={palette} variant="pill" style={styles.groupBadge}>
+              <View
+                style={[
+                  styles.groupBadge,
+                  { backgroundColor: palette.surfaceAlt, borderColor: palette.border, borderWidth: StyleSheet.hairlineWidth },
+                ]}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <Ionicons name={getGroupIcon(group.category)} size={13} color={palette.primary} />
                   <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
                     {group.name}
                   </Text>
                 </View>
-              </GlassSurface>
+              </View>
             </View>
 
             {/* Clean Description & Large Amount Inputs */}
@@ -405,10 +405,11 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
           </ScrollView>
 
           {/* Bottom Toolbar: Date | Group | Split Options */}
-          <GlassSurface
-            palette={palette}
-            variant="bar"
-            style={[styles.bottomToolbar, { borderTopColor: palette.border }]}
+          <View
+            style={[
+              styles.bottomToolbar,
+              { backgroundColor: palette.surface, borderTopColor: palette.border },
+            ]}
           >
             <Pressable onPress={() => setDateSheetOpen(true)} style={styles.toolbarBtn}>
               <Ionicons name="calendar-outline" size={18} color={palette.primary} />
@@ -420,7 +421,7 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
                 {splitSummary.label}
               </Text>
             </Pressable>
-          </GlassSurface>
+          </View>
 
         {/* Nested Drawer 1: Split Options Sheet (= | 1.23 | % | ‖) */}
         <BottomDrawer
@@ -430,12 +431,7 @@ export const GroupExpenseComposer: React.FC<GroupExpenseComposerProps> = ({
           maxHeight="88%"
         >
             <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
-              <Pressable
-                onPress={() => setSplitSheetOpen(false)}
-                style={[styles.circleBtn, { backgroundColor: palette.surfaceAlt }]}
-              >
-                <Ionicons name="close" size={20} color={palette.text} />
-              </Pressable>
+              <View style={styles.circleBtn} />
               <Text style={[styles.topTitle, { color: palette.text }]}>Split options</Text>
               <Pressable
                 onPress={() => setSplitSheetOpen(false)}

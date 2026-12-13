@@ -7,6 +7,7 @@ import { useT } from '../i18n/translations';
 import { useAppStore } from '../store/AppContext';
 import { useThemePalette } from '../theme/tokens';
 import { SystemLockIcon, SystemLockIconKind, resolveLockIconKind } from './SystemLockIcon';
+import { GlassSurface } from './GlassSurface';
 
 export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { settings, updateSettings } = useAppStore();
@@ -242,14 +243,33 @@ export const AppLockGate: React.FC<{ children: React.ReactNode }> = ({ children 
 
           {error ? <Text style={[styles.error, { color: palette.expense }]}>{error}</Text> : null}
 
-          <Pressable
-            onPress={() => void authenticateWithSystem(false)}
-            style={[styles.btn, { backgroundColor: palette.primary, flexDirection: 'row', justifyContent: 'center', gap: 8 }]}
-            accessibilityRole="button"
-          >
-            <SystemLockIcon kind={lockIconKind} size={18} color={palette.primaryText} />
-            <Text style={[styles.btnText, { color: palette.primaryText }]}>{biometricLabel}</Text>
-          </Pressable>
+          {Platform.OS === 'ios' ? (
+            <GlassSurface
+              palette={palette}
+              variant="pill"
+              interactive
+              tintColor={palette.primary}
+              style={styles.btn}
+            >
+              <Pressable
+                onPress={() => void authenticateWithSystem(false)}
+                style={styles.btnTouch}
+                accessibilityRole="button"
+              >
+                <SystemLockIcon kind={lockIconKind} size={18} color="#FFFFFF" />
+                <Text style={[styles.btnText, { color: '#FFFFFF' }]}>{biometricLabel}</Text>
+              </Pressable>
+            </GlassSurface>
+          ) : (
+            <Pressable
+              onPress={() => void authenticateWithSystem(false)}
+              style={[styles.btn, { backgroundColor: palette.primary, flexDirection: 'row', justifyContent: 'center', gap: 8 }]}
+              accessibilityRole="button"
+            >
+              <SystemLockIcon kind={lockIconKind} size={18} color={palette.primaryText} />
+              <Text style={[styles.btnText, { color: palette.primaryText }]}>{biometricLabel}</Text>
+            </Pressable>
+          )}
 
           {settings.appLockMethod === 'biometric_only' ? (
             <Pressable
@@ -323,6 +343,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     alignItems: 'center',
     marginTop: 4,
+  },
+  btnTouch: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
   },
   btnText: { fontSize: 15, fontWeight: '700' },
   secondaryBtn: { marginTop: 14, padding: 8 },

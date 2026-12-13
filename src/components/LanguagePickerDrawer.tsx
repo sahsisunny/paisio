@@ -54,9 +54,6 @@ export const LanguagePickerDrawer: React.FC<LanguagePickerDrawerProps> = ({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: palette.text }]}>{t.insights.chooseLanguage}</Text>
-          <Pressable onPress={handleClose} hitSlop={8}>
-            <Ionicons name="close" size={22} color={palette.textMuted} />
-          </Pressable>
         </View>
         <TextInput
           value={search}
@@ -150,6 +147,15 @@ const styles = StyleSheet.create({
     borderRadius: CONTROLS.inputRadius,
     paddingHorizontal: SPACING.md,
     paddingVertical: 10,
+  },
+  searchGlassWrap: {
+    minHeight: CONTROLS.inputHeight,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.md,
+  },
+  searchInputGlass: {
+    paddingVertical: 10,
+    fontSize: 14,
   },
   groupLabel: {
     fontSize: 11,

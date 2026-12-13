@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD_SHADOW, RADII, SPACING, ThemePalette } from '../theme/tokens';
-import { GlassSurface } from './GlassSurface';
+import { GlassCluster, GlassSurface } from './GlassSurface';
 
 export interface FloatingActionItem {
   key: string;
@@ -68,9 +68,10 @@ export const FloatingActionPill: React.FC<FloatingActionPillProps> = ({
   });
 
   const renderMainButton = () => {
+    const iconColor = Platform.OS === 'ios' ? palette.text : '#FFFFFF';
     const iconEl = (
       <Animated.View style={{ transform: [{ rotate: rotateDeg }] }}>
-        <Ionicons name="add" size={26} color="#FFFFFF" />
+        <Ionicons name="add" size={26} color={iconColor} />
       </Animated.View>
     );
 
@@ -80,7 +81,6 @@ export const FloatingActionPill: React.FC<FloatingActionPillProps> = ({
           palette={palette}
           variant="pill"
           interactive
-          tintColor={bg}
           style={[styles.fabCircle, CARD_SHADOW]}
         >
           <Pressable
@@ -99,7 +99,14 @@ export const FloatingActionPill: React.FC<FloatingActionPillProps> = ({
     return (
       <Pressable
         onPress={handleMainPress}
-        style={[styles.fabCircle, styles.fabTouch, { backgroundColor: bg }, CARD_SHADOW]}
+        android_ripple={{ color: 'rgba(255, 255, 255, 0.24)', borderless: false }}
+        style={[
+          styles.fabCircle,
+          styles.fabTouch,
+          styles.androidFab,
+          { backgroundColor: bg },
+          CARD_SHADOW,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ expanded: open }}
@@ -119,7 +126,7 @@ export const FloatingActionPill: React.FC<FloatingActionPillProps> = ({
         />
       ) : null}
 
-      <View style={[styles.wrap, { bottom: bottomOffset }]} pointerEvents="box-none">
+      <GlassCluster spacing={10} style={[styles.wrap, { bottom: bottomOffset }]} >
         {open && actions && actions.length > 0 ? (
           <Animated.View
             style={[
@@ -185,7 +192,7 @@ export const FloatingActionPill: React.FC<FloatingActionPillProps> = ({
         ) : null}
 
         {renderMainButton()}
-      </View>
+      </GlassCluster>
     </>
   );
 };
@@ -239,6 +246,11 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  androidFab: {
+    borderRadius: 16,
+    elevation: 6,
+    overflow: 'hidden',
   },
   fabTouch: {
     width: 56,
