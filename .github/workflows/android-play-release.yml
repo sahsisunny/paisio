@@ -45,14 +45,33 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Configure Google Play track & Service Account
+      - name: Configure Google Play track, Keystore & Service Account
         env:
           GSA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           printf '%s' "$GSA_JSON" > ./google-play-service-account.json
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > ./paisio-upload.jks
           node -e '
             const fs = require("fs");
+            fs.writeFileSync("credentials.json", JSON.stringify({
+              android: {
+                keystore: {
+                  keystorePath: "./paisio-upload.jks",
+                  keystorePassword: process.env.KEYSTORE_PASS,
+                  keyAlias: process.env.KEY_ALIAS,
+                  keyPassword: process.env.KEY_PASS,
+                },
+              },
+            }, null, 2) + "\n");
+
             const cfg = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+            cfg.build = cfg.build || {};
+            cfg.build.production = cfg.build.production || {};
+            cfg.build.production.credentialsSource = "local";
             cfg.submit = cfg.submit || {};
             cfg.submit.production = cfg.submit.production || {};
             cfg.submit.production.android = cfg.submit.production.android || {};
@@ -65,6 +84,6 @@ jobs:
       - name: Build .aab & Auto-Submit to Google Play
         run: eas build --platform android --profile production --non-interactive --auto-submit
 
-      - name: Clean up Service Account key
+      - name: Clean up credentials
         if: always()
-        run: rm -f ./google-play-service-account.json
+        run: rm -f ./google-play-service-account.json ./paisio-upload.jks ./credentials.json
